@@ -11,9 +11,10 @@ import { formatPublicTicketPriceLine } from "@/lib/ticket-price-display"
 import { formatEventSidebarTimeRange } from "@/lib/event-sidebar-time-range"
 import { formatEventPublicDateRange, getEventPostponedNotice, isEventPostponed } from "@/lib/event-schedule-display"
 import { BRAND_IMAGE_BOTTOM_FADE } from "@/lib/brand-image-gradients"
-import { getListingEventPrimaryImage } from "@/components/events-page/listing-utils"
+import { normalizeEventImageUrls } from "@/components/events-page/listing-utils"
 
 const DEFAULT_EVENT_HERO_IMAGE = "/herosection-images/eventbanner.jpeg"
+const BIZTRADEFAIRS_WATERMARK_IMAGE = "/logo/biztradefairs_newFooter.png"
 
 interface Event {
   bannerImage?: string | null
@@ -183,11 +184,13 @@ export default function EventHero({ event }: EventHeroProps) {
   }
 
   const followersCount = getFollowersCount()
-  const bannerImage = typeof event.bannerImage === "string" ? event.bannerImage.trim() : ""
-  const detailBannerImage =
-    bannerImage && bannerImage !== "null" && bannerImage !== "undefined"
-      ? bannerImage
-      : getListingEventPrimaryImage(event)
+  const cardImageUrls = normalizeEventImageUrls(event)
+  const bannerImage = normalizeEventImageUrls({ bannerImage: event.bannerImage })[0]
+  const detailBannerImage = bannerImage ?? cardImageUrls[0] ?? BIZTRADEFAIRS_WATERMARK_IMAGE
+  const detailBannerFallbackImageUrls = [
+    ...cardImageUrls.filter((url) => url !== detailBannerImage),
+    BIZTRADEFAIRS_WATERMARK_IMAGE,
+  ]
 
   const postponed = isEventPostponed(event)
 
@@ -327,6 +330,7 @@ export default function EventHero({ event }: EventHeroProps) {
 
               <EventDetailsBanner
                 imageUrl={detailBannerImage}
+                fallbackImageUrls={detailBannerFallbackImageUrls}
                 title={event.title}
                 className="w-24 h-24 sm:w-28 sm:h-28 shrink-0 rounded-lg"
               />

@@ -165,7 +165,12 @@ export function verifiedBadgeSrc(event: Event): string | null {
   return resolvedVerifiedBadgeImageUrl(event.isVerified, event.verifiedBadgeImage)
 }
 
-export function normalizeEventImageUrls(event: Record<string, unknown>): string[] {
+export function normalizeEventImageUrls(event: {
+  images?: unknown;
+  image?: unknown;
+  bannerImage?: unknown;
+  thumbnailImage?: unknown;
+}): string[] {
   const out: string[] = []
   const seen = new Set<string>()
 
@@ -199,7 +204,7 @@ export function getListingEventPrimaryImage(
   event: { images?: unknown; image?: unknown; bannerImage?: unknown; thumbnailImage?: unknown },
   defaultImage = LISTING_DEFAULT_EVENT_IMAGE,
 ): string {
-  const urls = normalizeEventImageUrls(event as Record<string, unknown>)
+  const urls = normalizeEventImageUrls(event)
   if (urls.length > 0) return urls[0]
   return defaultImage || DEFAULT_EVENT_IMAGE
 }
