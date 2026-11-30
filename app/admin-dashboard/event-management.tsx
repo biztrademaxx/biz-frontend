@@ -363,35 +363,46 @@ function FileUpload({
       {/* Current files preview */}
       {currentFiles && currentFiles.length > 0 && (
         <div className="mt-3">
-          <Label className="text-sm">Current Files:</Label>
-          <div className="flex flex-wrap gap-2 mt-2">
-            {currentFiles.map((file, index) => (
-              <div key={index} className="flex items-center gap-2 bg-gray-100 rounded-lg px-3 py-2 text-sm">
-                {file.includes("image") ? (
-                  <Image className="w-4 h-4" />
-                ) : file.includes("video") ? (
-                  <Video className="w-4 h-4" />
-                ) : (
-                  <FileText className="w-4 h-4" />
-                )}
-                <span className="truncate max-w-32">
-                  {file.split('/').pop()}
-                </span>
-                {onFileRemove && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      onFileRemove(index)
-                    }}
-                    className="text-red-500 hover:text-red-700"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
+          <Label className="text-sm">{accept.includes("image") ? "Current Gallery Images:" : "Current Files:"}</Label>
+          {accept.includes("image") ? (
+            <div className="flex flex-wrap gap-2 mt-2">
+              {currentFiles.map((file, index) => (
+                <ImagePreview
+                  key={`${file}-${index}`}
+                  src={file}
+                  alt={`Gallery image ${index + 1}`}
+                  onRemove={() => onFileRemove?.(index)}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2 mt-2">
+              {currentFiles.map((file, index) => (
+                <div key={index} className="flex items-center gap-2 bg-gray-100 rounded-lg px-3 py-2 text-sm">
+                  {file.includes("image") ? (
+                    <Image className="w-4 h-4" />
+                  ) : file.includes("video") ? (
+                    <Video className="w-4 h-4" />
+                  ) : (
+                    <FileText className="w-4 h-4" />
+                  )}
+                  <span className="truncate max-w-32">{file.split("/").pop()}</span>
+                  {onFileRemove && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onFileRemove(index)
+                      }}
+                      className="text-red-500 hover:text-red-700"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -399,12 +410,12 @@ function FileUpload({
 }
 
 // Image Preview Component
-function ImagePreview({ src, onRemove }: { src: string; onRemove: () => void }) {
+function ImagePreview({ src, onRemove, alt = "Preview" }: { src: string; onRemove: () => void; alt?: string }) {
   return (
     <div className="relative group">
       <img
         src={src}
-        alt="Preview"
+        alt={alt}
         className="w-20 h-20 object-cover rounded-lg border"
       />
       <button
