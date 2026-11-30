@@ -170,6 +170,7 @@ export function normalizeEventImageUrls(event: {
   image?: unknown;
   bannerImage?: unknown;
   thumbnailImage?: unknown;
+  logo?: unknown;
 }): string[] {
   const out: string[] = []
   const seen = new Set<string>()
@@ -195,6 +196,7 @@ export function normalizeEventImageUrls(event: {
   push(event.image)
   push(event.bannerImage)
   push(event.thumbnailImage)
+  push(event.logo)
 
   return out
 }

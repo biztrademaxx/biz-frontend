@@ -14,7 +14,6 @@ import { BRAND_IMAGE_BOTTOM_FADE } from "@/lib/brand-image-gradients"
 import { normalizeEventImageUrls } from "@/components/events-page/listing-utils"
 
 const DEFAULT_EVENT_HERO_IMAGE = "/herosection-images/eventbanner.jpeg"
-const BIZTRADEFAIRS_WATERMARK_IMAGE = "/logo/biztradefairs_newFooter.png"
 
 interface Event {
   bannerImage?: string | null
@@ -186,11 +185,8 @@ export default function EventHero({ event }: EventHeroProps) {
   const followersCount = getFollowersCount()
   const cardImageUrls = normalizeEventImageUrls(event)
   const bannerImage = normalizeEventImageUrls({ bannerImage: event.bannerImage })[0]
-  const detailBannerImage = bannerImage ?? cardImageUrls[0] ?? BIZTRADEFAIRS_WATERMARK_IMAGE
-  const detailBannerFallbackImageUrls = [
-    ...cardImageUrls.filter((url) => url !== detailBannerImage),
-    BIZTRADEFAIRS_WATERMARK_IMAGE,
-  ]
+  const detailBannerImage = bannerImage ?? cardImageUrls[0]
+  const detailBannerFallbackImageUrls = cardImageUrls.filter((url) => url !== detailBannerImage)
 
   const postponed = isEventPostponed(event)
 

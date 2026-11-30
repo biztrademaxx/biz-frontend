@@ -3,8 +3,6 @@
 import { useEffect, useState } from "react"
 import Image from "next/image"
 
-const BIZTRADEFAIRS_WATERMARK_IMAGE = "/logo/biztradefairs_newFooter.png"
-
 interface EventDetailsBannerProps {
   imageUrl?: string | null
   fallbackImageUrls?: string[]
@@ -41,23 +39,26 @@ export function EventDetailsBanner({
   }, [imageSourcesKey])
 
   const src = imageSources[sourceIndex]
-  if (!src) return null
-
   const aspectClass = aspectRatio === "square" ? "aspect-square" : "aspect-[3/1]"
-  const isWatermark = src === BIZTRADEFAIRS_WATERMARK_IMAGE
+  const frameClass = "relative overflow-hidden rounded-md border border-slate-100 bg-slate-50 " + aspectClass + " " + className
+
+  if (!src) {
+    return (
+      <div role="img" aria-label={title} className={frameClass + " flex items-center justify-center px-2 text-center text-xs font-medium text-slate-500"}>
+        <span className="line-clamp-3 break-words">{title}</span>
+      </div>
+    )
+  }
 
   return (
-    <div
-      className={"relative overflow-hidden rounded-md border border-slate-100 " +
-        (isWatermark ? "bg-[#002C71]" : "bg-slate-50") + " " + aspectClass + " " + className}
-    >
+    <div className={frameClass}>
       <Image
         src={src}
-        alt={title + " banner"}
+        alt={title}
         fill
         className="object-contain p-1"
         sizes="(max-width: 767px) 100vw, 400px"
-        onError={() => setSourceIndex((current) => Math.min(current + 1, imageSources.length - 1))}
+        onError={() => setSourceIndex((current) => Math.min(current + 1, imageSources.length))}
       />
     </div>
   )
