@@ -11,12 +11,14 @@ import { formatPublicTicketPriceLine } from "@/lib/ticket-price-display"
 import { formatEventSidebarTimeRange } from "@/lib/event-sidebar-time-range"
 import { formatEventPublicDateRange, getEventPostponedNotice, isEventPostponed } from "@/lib/event-schedule-display"
 import { BRAND_IMAGE_BOTTOM_FADE } from "@/lib/brand-image-gradients"
+import { getListingEventPrimaryImage } from "@/components/events-page/listing-utils"
 
 const DEFAULT_EVENT_HERO_IMAGE = "/herosection-images/eventbanner.jpeg"
 
 interface Event {
   bannerImage?: string | null
   thumbnailImage: unknown
+  image?: unknown
   logo: unknown
   id: string
   title: string
@@ -181,6 +183,12 @@ export default function EventHero({ event }: EventHeroProps) {
   }
 
   const followersCount = getFollowersCount()
+  const bannerImage = typeof event.bannerImage === "string" ? event.bannerImage.trim() : ""
+  const detailBannerImage =
+    bannerImage && bannerImage !== "null" && bannerImage !== "undefined"
+      ? bannerImage
+      : getListingEventPrimaryImage(event)
+
   const postponed = isEventPostponed(event)
 
 
@@ -318,7 +326,7 @@ export default function EventHero({ event }: EventHeroProps) {
               </div>
 
               <EventDetailsBanner
-                imageUrl={event.bannerImage}
+                imageUrl={detailBannerImage}
                 title={event.title}
                 className="w-24 h-24 sm:w-28 sm:h-28 shrink-0 rounded-lg"
               />
