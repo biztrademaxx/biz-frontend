@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import type { LucideIcon } from "lucide-react"
-import { AlertCircle, RefreshCw, ServerCrash, UserX, WifiOff } from "lucide-react"
+import { AlertCircle, RefreshCw, UserX, WifiOff } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   classifyPublicApiError,
@@ -36,7 +36,7 @@ export function PublicApiErrorPanel({
 }: PublicApiErrorPanelProps) {
   const kind = kindOverride ?? classifyPublicApiError(error)
   const copy = publicApiErrorCopy(kind)
-  const Icon = kind === "network" ? ServerCrash : ICONS[kind]
+  const Icon = ICONS[kind]
 
   return (
     <div
@@ -51,11 +51,6 @@ export function PublicApiErrorPanel({
       </div>
       <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">{copy.title}</h1>
       <p className="mt-3 text-sm leading-relaxed text-gray-600">{copy.description}</p>
-      {copy.hint ? (
-        <p className="mt-4 rounded-lg border border-amber-200/80 bg-amber-50/80 px-4 py-3 text-left text-xs leading-relaxed text-amber-950">
-          {copy.hint}
-        </p>
-      ) : null}
       <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
         {onRetry ? (
           <Button type="button" className="gap-2 bg-[#002C71] hover:bg-[#001f52]" onClick={onRetry}>

@@ -176,8 +176,7 @@ export default function CountriesManagement({ activeTab = "countries", onTabChan
     } catch (error) {
       if (fetchId !== fetchIdRef.current) return
       console.error("Failed to fetch data:", error)
-      const message =
-        error instanceof Error ? error.message : "Failed to load location data. Is the backend running?"
+      const message = error instanceof Error ? error.message : "We could not load location data right now. Please try again."
       setFetchError(message)
     } finally {
       if (fetchId === fetchIdRef.current) setLoading(false)
@@ -460,9 +459,6 @@ export default function CountriesManagement({ activeTab = "countries", onTabChan
     return (
       <div className="flex flex-col items-center justify-center h-64 gap-4 text-center px-4">
         <p className="text-red-600 max-w-xl">{fetchError}</p>
-        <p className="text-sm text-gray-500">
-          Start the API with <code className="text-xs bg-gray-100 px-1 py-0.5 rounded">cd biz-backend &amp;&amp; npm run dev</code>
-        </p>
         <button
           type="button"
           onClick={() => void fetchData()}

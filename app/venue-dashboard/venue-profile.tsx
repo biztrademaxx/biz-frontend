@@ -299,7 +299,7 @@ export default function VenueProfile({ venueData }: VenueProfileProps) {
     } catch (err) {
       toast({
         title: "Error",
-        description: err instanceof Error ? err.message : "Failed to upload image",
+        description: parseUploadErrorMessage(0, err instanceof Error ? err.message : ""),
         variant: "destructive",
       })
       return null

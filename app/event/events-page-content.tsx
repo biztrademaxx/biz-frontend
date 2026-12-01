@@ -5,7 +5,7 @@ import { useState, useMemo, useEffect, useRef, type CSSProperties } from "react"
 import { Button } from "@/components/ui/button"
 import { useSearchParams, useRouter } from "next/navigation"
 import { useToast } from "@/hooks/use-toast"
-import { isAuthenticated, getCurrentUserId, apiFetch } from "@/lib/api"
+import { isAuthenticated, getCurrentUserId, apiFetch, getSafeApiErrorMessage } from "@/lib/api"
 import {
   exploreKeyFromQueryParam,
   formatNameFromExploreKey,
@@ -206,10 +206,10 @@ export default function EventsPageContent({
       const response = await fetch(getEventsListingApiUrl(buildListingQuery(page)))
       const payload = await response.json().catch(() => ({}))
       if (!response.ok) {
-        const message =
+        const rawMessage =
           (payload as { error?: string })?.error ||
-          (payload as { message?: string })?.message ||
-          `Failed to fetch events (HTTP ${response.status})`
+          (payload as { message?: string })?.message || ""
+        const message = getSafeApiErrorMessage(rawMessage, response.status)
         throw new Error(message)
       }
       const rawEvents = extractEventsFromResponse(payload)
@@ -217,7 +217,8 @@ export default function EventsPageContent({
       setEvents(transformedEvents)
       setPagination(extractPaginationFromResponse(payload))
     } catch (err) {
-      setError(err instanceof Error ? err.message : "An error occurred")
+      const status = err && typeof err === "object" && "status" in err && typeof err.status === "number" ? err.status : 0
+      setError(getSafeApiErrorMessage(err instanceof Error ? err.message : "", status))
       console.error("[v0] Error fetching events:", err)
       if (!options?.silent) {
         toast({

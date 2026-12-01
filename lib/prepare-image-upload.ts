@@ -141,11 +141,36 @@ export async function prepareImageFileForUpload(file: File): Promise<File> {
 }
 
 export function parseUploadErrorMessage(status: number, raw: string): string {
-  if (status === 413 || raw.includes("413") || /too large/i.test(raw)) {
+  let message = raw.trim()
+  if (message.startsWith("{")) {
+    try {
+      const body = JSON.parse(message) as { message?: unknown; error?: unknown }
+      const candidate = body.message || body.error
+      if (typeof candidate === "string") message = candidate.trim()
+    } catch {
+      // Keep the original response for the safe-message checks below.
+    }
+  }
+
+  if (status === 413 || /(?:\b413\b|too large|entity too large|payload too large)/i.test(message)) {
     return `File is too large. Maximum upload size is ${IMAGE_UPLOAD_MAX_LABEL} per image.`
   }
-  if (raw.trim().startsWith("<")) {
-    return `Upload failed (${status}). The file may be too large — max ${IMAGE_UPLOAD_MAX_LABEL} per image.`
+  if (status === 401 || status === 403) {
+    return "Please sign in again before uploading this file."
   }
-  return raw.trim().slice(0, 300) || `Upload failed (${status})`
+
+  if (/network|failed to fetch|fetch failed|load failed|networkerror|internet disconnected|econn|enotfound|cors/i.test(message)) {
+    return "Connection problem. Check your internet connection and try uploading again."
+  }
+
+  if (
+    status >= 500 ||
+    !message ||
+    message.startsWith("<") ||
+    /https?:\/\/|stack trace|internal server error|syntaxerror|referenceerror|typeerror| at [\w.]+\s+\(/i.test(message)
+  ) {
+    return "We could not upload this file right now. Please try again in a moment."
+  }
+
+  return message.slice(0, 200)
 }
