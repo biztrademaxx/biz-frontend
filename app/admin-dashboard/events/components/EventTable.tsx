@@ -75,6 +75,12 @@ export function getEventDateStatus(event: Event): "Live" | "Upcoming" | "Ended" 
   return "Upcoming"
 }
 
+function getAdminEventFilterGroup(tabId: string): "date" | "approval" | null {
+  if (["live", "upcoming", "ended"].includes(tabId)) return "date"
+  if (["pending", "approved"].includes(tabId)) return "approval"
+  return null
+}
+
 function sortEventsClient(events: Event[], sortBy: string): Event[] {
   if (sortBy === "name") return [...events].sort((a, b) => a.title.localeCompare(b.title))
   if (sortBy === "attendance") return [...events].sort((a, b) => (b.attendees || 0) - (a.attendees || 0))
@@ -467,6 +473,42 @@ export function EventTable({
     { id: "email-verified", label: "Email verified", count: eventCounts.emailVerified ?? 0, dot: null, star: false, vip: false, mail: false, verified: true },
   ]
 
+  const activeFilterIds = new Set(
+    activeTab === "all" || isMailTab ? [] : activeTab.split(",").filter(Boolean),
+  )
+  const handleTabSelection = (tabId: string) => {
+    let nextTab = "all"
+    if (tabId === "send-email" || tabId === "email-verified") {
+      nextTab = activeTab === tabId ? "all" : tabId
+    } else if (tabId !== "all") {
+      const nextFilters = new Set(activeFilterIds)
+      if (nextFilters.has(tabId)) {
+        nextFilters.delete(tabId)
+      } else {
+        const group = getAdminEventFilterGroup(tabId)
+        if (group) {
+          for (const activeId of nextFilters) {
+            if (getAdminEventFilterGroup(activeId) === group) nextFilters.delete(activeId)
+          }
+        }
+        nextFilters.add(tabId)
+      }
+      nextTab = tabs
+        .filter((candidate) =>
+          candidate.id !== "all" &&
+          candidate.id !== "send-email" &&
+          candidate.id !== "email-verified" &&
+          nextFilters.has(candidate.id),
+        )
+        .map((candidate) => candidate.id)
+        .join(",") || "all"
+    }
+
+    onTabChange(nextTab)
+    setSelectedEvents(new Set())
+    setSelectedMailKeys(new Set())
+  }
+
   const thStyle: CSSProperties = {
     padding: "10px 8px",
     textAlign: "left",
@@ -516,13 +558,16 @@ export function EventTable({
           {/* ── Tabs + Filters ── */}
           <div className="mb-3.5 flex flex-wrap items-center gap-1.5">
             {tabs.map((tab) => {
-              const isActive = activeTab === tab.id
+              const isActive = tab.id === "all"
+                ? activeTab === "all"
+                : activeTab === tab.id || activeFilterIds.has(tab.id)
               const activeBg = tab.mail ? "#2563EB" : tab.verified ? "#059669" : "#22C55E"
               return (
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => { onTabChange(tab.id); setSelectedEvents(new Set()); setSelectedMailKeys(new Set()) }}
+                  aria-pressed={isActive}
+                  onClick={() => handleTabSelection(tab.id)}
                   className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-all ${
                     isActive
                       ? "border-transparent text-white shadow-sm"
