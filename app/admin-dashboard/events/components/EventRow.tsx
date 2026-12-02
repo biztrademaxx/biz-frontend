@@ -9,7 +9,7 @@ import { getCategoryDisplay } from "../types/event.types"
 import type { Event } from "../types/event.types"
 import { EventActions } from "./EventActions"
 import { AppImage } from "@/components/app-image"
-import { getEventDisplayImageUrl } from "@/lib/default-event-image"
+import { sanitizeImageUrl } from "@/lib/placeholder"
 import { eventPublicPath } from "@/lib/event-path"
 import { getPlanDisplayName, getPlanColor } from "@/lib/subscription-features"
 
@@ -299,12 +299,7 @@ export function EventRow({
         <div className="flex items-center gap-2">
           <div className="relative h-[38px] w-[38px] shrink-0 overflow-hidden rounded-[7px] border border-border bg-muted">
             <AppImage
-              src={getEventDisplayImageUrl({
-                thumbnailImage: event.thumbnailImage,
-                bannerImage: event.bannerImage,
-                vipImage: event.vipImage,
-                images: event.images,
-              })}
+              src={sanitizeImageUrl(event.bannerImage)}
               alt={eventDisplayTitle}
               fill
               sizes="38px"

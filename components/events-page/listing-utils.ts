@@ -190,11 +190,11 @@ export function normalizeEventImageUrls(event: {
     }
   }
 
+  push(event.bannerImage)
   if (Array.isArray(event.images)) {
     for (const item of event.images) push(item)
   }
   push(event.image)
-  push(event.bannerImage)
   push(event.thumbnailImage)
   push(event.logo)
 
