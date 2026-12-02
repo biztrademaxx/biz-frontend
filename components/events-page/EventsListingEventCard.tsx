@@ -154,6 +154,7 @@ export function EventsListingEventCard({
           </div>
           <ShareButton
             id={event.id}
+            slug={event.slug}
             title={event.title}
             type="event"
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100 hover:text-gray-900 sm:h-8 sm:w-8"

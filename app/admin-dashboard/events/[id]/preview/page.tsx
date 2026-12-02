@@ -29,6 +29,7 @@ import { EventStatusBadge } from "@/app/organizer-dashboard/EventStatusBadge"
 import { useToast } from "@/hooks/use-toast"
 import Image from "next/image"
 import { apiFetch } from "@/lib/api"
+import { eventPublicPath } from "@/lib/event-path"
 
 export default function EventPreviewPage() {
   const { id } = useParams()
@@ -458,7 +459,7 @@ export default function EventPreviewPage() {
               <Button 
                 variant="outline" 
                 className="w-full justify-start"
-                onClick={() => window.open(`/events/${event.slug || event.id}`, '_blank')}
+                onClick={() => window.open(eventPublicPath({ id: String(event.id), slug: event.slug }), '_blank')}
               >
                 <Eye className="w-4 h-4 mr-2" />
                 View Public Page

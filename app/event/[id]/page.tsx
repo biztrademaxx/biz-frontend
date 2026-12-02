@@ -1,5 +1,7 @@
 import { Metadata } from 'next'
+import { redirect } from 'next/navigation'
 import EventPageClient from './EventPageClient'
+import { eventPublicPath } from '@/lib/event-path'
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000"
 
@@ -65,6 +67,11 @@ export default async function EventPage({ params }: PageProps) {
     }
   } catch (error) {
     console.error('Error fetching event:', error)
+  }
+
+  const eventSlug = typeof event?.slug === 'string' ? event.slug.trim() : ''
+  if (eventSlug && eventSlug !== id) {
+    redirect(eventPublicPath({ id: String(event.id || id), slug: eventSlug }))
   }
   
   return <EventPageClient 

@@ -695,7 +695,7 @@ export default function SpeakerPage({ params: _params }: SpeakerPageProps) {
                                     {e.averageRating?.toFixed(1) || 0} ⭐
                                   </span>
                                   <div className="shrink-0" onClick={(ev) => { ev.preventDefault(); ev.stopPropagation() }}>
-                                    <ShareButton id={e.id} title={e.title} type="event" />
+                                    <ShareButton id={e.id} slug={e.slug} title={e.title} type="event" />
                                   </div>
                                 </div>
                               </div>
@@ -744,7 +744,7 @@ export default function SpeakerPage({ params: _params }: SpeakerPageProps) {
                                     {e.averageRating?.toFixed(1) || 0} ⭐
                                   </span>
                                   <div className="shrink-0" onClick={(ev) => { ev.preventDefault(); ev.stopPropagation() }}>
-                                    <ShareButton id={e.id} title={e.title} type="event" />
+                                    <ShareButton id={e.id} slug={e.slug} title={e.title} type="event" />
                                   </div>
                                 </div>
                               </div>

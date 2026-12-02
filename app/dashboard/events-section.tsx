@@ -53,6 +53,7 @@ export interface Event {
   country: any
   expectedExhibitors: string
   id: string
+  slug?: string | null
   title: string
   startDate: string
   endDate: string

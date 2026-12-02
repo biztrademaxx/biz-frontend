@@ -67,6 +67,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
       return {
         id: event.id,
+        slug: event.slug,
         title: event.title,
         description: event.description,
         shortDescription: event.shortDescription || "",
