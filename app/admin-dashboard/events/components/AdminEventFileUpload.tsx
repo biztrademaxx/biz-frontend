@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useState } from "react"
-import { Upload, X, Image as ImageIcon, Video, FileText } from "lucide-react"
+import { Upload, X, Video, FileText } from "lucide-react"
 import { Label } from "@/components/ui/label"
 import { AppImage } from "@/components/app-image"
 import { cn } from "@/lib/utils"
@@ -80,34 +80,44 @@ export function AdminEventFileUpload({
       </div>
       {error ? <p className="text-xs text-red-600">{error}</p> : null}
       {currentFiles.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {currentFiles.map((file, index) => (
-            <div
-              key={`${file}-${index}`}
-              className="flex max-w-full items-center gap-2 rounded-lg bg-gray-100 px-2 py-1.5 text-xs"
-            >
-              {file.includes("image") || accept.includes("image") ? (
-                <ImageIcon className="h-3.5 w-3.5 shrink-0" />
-              ) : file.includes("video") ? (
-                <Video className="h-3.5 w-3.5 shrink-0" />
-              ) : (
-                <FileText className="h-3.5 w-3.5 shrink-0" />
-              )}
-              <span className="truncate">{file.split("/").pop()}</span>
-              {onFileRemove ? (
-                <button
-                  type="button"
-                  className="text-red-500 hover:text-red-700"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onFileRemove(index)
-                  }}
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              ) : null}
-            </div>
-          ))}
+        <div className="flex flex-wrap gap-3">
+          {currentFiles.map((file, index) =>
+            accept.includes("image") ? (
+              <div key={`${file}-${index}`} className="flex max-w-24 flex-col items-center gap-1">
+                <AdminEventImagePreview
+                  src={file}
+                  onRemove={onFileRemove ? () => onFileRemove(index) : undefined}
+                />
+                <span className="max-w-24 truncate text-xs text-gray-600" title={file.split("/").pop()}>
+                  {file.split("/").pop()}
+                </span>
+              </div>
+            ) : (
+              <div
+                key={`${file}-${index}`}
+                className="flex max-w-full items-center gap-2 rounded-lg bg-gray-100 px-2 py-1.5 text-xs"
+              >
+                {file.includes("video") ? (
+                  <Video className="h-3.5 w-3.5 shrink-0" />
+                ) : (
+                  <FileText className="h-3.5 w-3.5 shrink-0" />
+                )}
+                <span className="truncate">{file.split("/").pop()}</span>
+                {onFileRemove ? (
+                  <button
+                    type="button"
+                    className="text-red-500 hover:text-red-700"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onFileRemove(index)
+                    }}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                ) : null}
+              </div>
+            ),
+          )}
         </div>
       )}
     </div>
@@ -120,7 +130,7 @@ export function AdminEventImagePreview({
   className,
 }: {
   src: string
-  onRemove: () => void
+  onRemove?: () => void
   className?: string
 }) {
   return (
@@ -133,13 +143,15 @@ export function AdminEventImagePreview({
         className="h-24 w-24 rounded-lg border object-cover"
         unoptimized={src.startsWith("blob:") || src.startsWith("data:")}
       />
-      <button
-        type="button"
-        onClick={onRemove}
-        className="absolute -right-2 -top-2 rounded-full bg-red-500 p-1 text-white shadow hover:bg-red-600"
-      >
-        <X className="h-3.5 w-3.5" />
-      </button>
+      {onRemove ? (
+        <button
+          type="button"
+          onClick={onRemove}
+          className="absolute -right-2 -top-2 rounded-full bg-red-500 p-1 text-white shadow hover:bg-red-600"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      ) : null}
     </div>
   )
 }

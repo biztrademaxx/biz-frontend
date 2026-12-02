@@ -11,6 +11,8 @@ export default function AppSuspenseFallback() {
   const pathname = usePathname()
   const path = pathname ?? "/"
 
+  if (path !== "/" && path !== "") return null
+
   if (path === "/" || path === "") {
     return (
       <div className="min-h-screen w-full min-w-0 overflow-x-hidden bg-white">
@@ -39,14 +41,5 @@ export default function AppSuspenseFallback() {
     )
   }
 
-  return (
-    <div
-      className="flex min-h-[50vh] w-full flex-col items-center justify-center gap-4 bg-slate-50 px-4"
-      aria-busy="true"
-      aria-label="Loading"
-    >
-      <div className="home-shimmer h-10 w-48 max-w-[80%] rounded-md" />
-      <div className="home-shimmer h-3 w-64 max-w-[90%] rounded opacity-80" />
-    </div>
-  )
+  return null
 }
