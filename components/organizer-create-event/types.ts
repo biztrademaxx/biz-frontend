@@ -47,6 +47,7 @@ export interface EventFormData {
   vip: boolean
   spaceCosts: SpaceCost[]
   ticketTypes: TicketType[]
+  bannerImage: string
   images: string[]
   brochure: string
   layoutPlan: string

@@ -25,6 +25,7 @@ import {
   Download,
   MoreHorizontal,
   Plus,
+  Trash2,
 } from "lucide-react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -199,6 +200,7 @@ export default function OrganizerManagement({ initialTab = "all" }: { initialTab
   const [activeTab, setActiveTab] = useState<"all" | "bulk-import">(initialTab)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [sendingEmailFor, setSendingEmailFor] = useState<string | null>(null)
+  const [deletingOrganizerId, setDeletingOrganizerId] = useState<string | null>(null)
   const [bulkSending, setBulkSending] = useState(false)
   const [bulkApproving, setBulkApproving] = useState(false)
   const [editingOrganizer, setEditingOrganizer] = useState<OrganizerEditFormData | null>(null)
@@ -369,6 +371,39 @@ export default function OrganizerManagement({ initialTab = "all" }: { initialTab
         description: e?.message || "Could not approve organizer",
         variant: "destructive",
       })
+    }
+  }
+
+  const handleDeleteOrganizer = async (organizer: TransformedOrganizer) => {
+    if (organizer.totalEvents > 0) {
+      toast({
+        title: "Organizer has events",
+        description: "Delete or reassign the organizer's events before deleting the organizer.",
+        variant: "destructive",
+      })
+      return
+    }
+
+    if (!window.confirm(`Delete organizer \"${organizer.name}\"? This cannot be undone.`)) return
+
+    setDeletingOrganizerId(organizer.id)
+    try {
+      await adminApi(`/organizers/${organizer.id}`, { method: "DELETE" })
+      setSelectedIds((previous) => {
+        const next = new Set(previous)
+        next.delete(organizer.id)
+        return next
+      })
+      toast({ title: "Organizer deleted", description: `${organizer.name} was deleted successfully.` })
+      await Promise.all([fetchOrganizers(currentPage, searchTerm, selectedCountry), fetchOrganizerStats()])
+    } catch (error) {
+      toast({
+        title: "Could not delete organizer",
+        description: error instanceof Error ? error.message : "Please try again.",
+        variant: "destructive",
+      })
+    } finally {
+      setDeletingOrganizerId(null)
     }
   }
 
@@ -923,7 +958,7 @@ export default function OrganizerManagement({ initialTab = "all" }: { initialTab
                         {new Date(organizer.joinDate).toLocaleDateString("en-US", { month: "short", year: "numeric" })}
                       </td>
                       <td className="px-4 py-4">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           {!isVerified && (
                             <button
                               type="button"
@@ -957,6 +992,21 @@ export default function OrganizerManagement({ initialTab = "all" }: { initialTab
                             className="text-xs font-medium px-3 py-1.5 rounded-lg border border-blue-200 text-blue-700 hover:bg-blue-50 transition-colors"
                           >
                             Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteOrganizer(organizer)}
+                            disabled={organizer.totalEvents > 0 || deletingOrganizerId === organizer.id}
+                            title={
+                              organizer.totalEvents > 0
+                                ? "Delete or reassign this organizer's events before deleting"
+                                : "Delete organizer"
+                            }
+                            aria-label={`Delete organizer ${organizer.name}`}
+                            className="inline-flex items-center gap-1 text-xs font-medium px-3 py-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            {deletingOrganizerId === organizer.id ? "Deleting…" : "Delete"}
                           </button>
                         </div>
                       </td>
