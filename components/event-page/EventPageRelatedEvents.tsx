@@ -285,6 +285,7 @@ export function EventPageRelatedEvents({ currentEventId, categories }: Props) {
             <CardContent className="space-y-3 pt-0">
                 {visibleEvents.map((event) => {
                     const eventId = event.id || event._id
+                    if (!eventId) return null
                     const city = relatedEventCity(event)
 
                     return (
