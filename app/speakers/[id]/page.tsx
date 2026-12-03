@@ -647,6 +647,7 @@ export default function SpeakerPage({ params: _params }: SpeakerPageProps) {
                           >
                             <ShareButton 
                               id={e.id} 
+                              slug={e.slug}
                               title={e.title} 
                               type="event" 
                             />
@@ -700,6 +701,7 @@ export default function SpeakerPage({ params: _params }: SpeakerPageProps) {
                             </span>
                             <ShareButton 
                               id={e.id} 
+                              slug={e.slug}
                               title={e.title} 
                               type="event" 
                             />

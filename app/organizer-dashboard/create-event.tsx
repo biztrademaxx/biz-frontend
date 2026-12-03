@@ -71,6 +71,7 @@ const validatePricingTab = (formData: EventFormData): { isValid: boolean; errorF
 }
 
 const validateMediaTab = (formData: EventFormData): { isValid: boolean; errorField?: string } => {
+  if (!formData.bannerImage) return { isValid: false, errorField: "bannerImage" }
   if (formData.images.length === 0) return { isValid: false, errorField: "images" }
   if (!formData.brochure) return { isValid: false, errorField: "brochure" }
   if (!formData.layoutPlan) return { isValid: false, errorField: "layoutPlan" }
@@ -113,6 +114,7 @@ export default function CreateEvent({ organizerId }: { organizerId: string }) {
   const [completionPercentage, setCompletionPercentage] = useState(0)
   const { toast } = useToast()
   const [showValidationErrors, setShowValidationErrors] = useState(false)
+  const [isUploadingBannerImage, setIsUploadingBannerImage] = useState(false)
   const [isUploadingImages, setIsUploadingImages] = useState(false)
   const [isUploadingBrochure, setIsUploadingBrochure] = useState(false)
   const [isUploadingLayoutPlan, setIsUploadingLayoutPlan] = useState(false)
@@ -127,6 +129,7 @@ export default function CreateEvent({ organizerId }: { organizerId: string }) {
   const [validationErrors, setValidationErrors] = useState<ValidationErrors>(() => ({} as ValidationErrors))
   const [isPublishing, setIsPublishing] = useState(false)
 
+  const bannerImageInputRef = useRef<HTMLInputElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const brochureInputRef = useRef<HTMLInputElement>(null)
   const layoutPlanInputRef = useRef<HTMLInputElement>(null)
@@ -323,7 +326,7 @@ export default function CreateEvent({ organizerId }: { organizerId: string }) {
   }
 
   const handlePublishEvent = async () => {
-    if (isUploadingBrochure || isUploadingLayoutPlan || isUploadingImages) {
+    if (isUploadingBannerImage || isUploadingBrochure || isUploadingLayoutPlan || isUploadingImages) {
       toast({
         title: "Please Wait",
         description: "File uploads are still in progress. Please wait for them to complete.",
@@ -465,6 +468,8 @@ export default function CreateEvent({ organizerId }: { organizerId: string }) {
       setFormData(getDefaultCreateEventFormData())
       setValidationErrors({} as ValidationErrors)
       setSelectedVenueId("")
+      setShowValidationErrors(false)
+      setSlugManuallyEdited(false)
       setCompletionPercentage(0)
       setActiveTab("basic")
       setTabValidationErrors({})
@@ -505,15 +510,27 @@ export default function CreateEvent({ organizerId }: { organizerId: string }) {
   const handleImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files
     if (!files || files.length === 0) return
+
+    const remainingSlots = 10 - formData.images.length
+    if (remainingSlots <= 0) {
+      toast({ title: "Image Limit Reached", description: "You can upload up to 10 gallery images.", variant: "destructive" })
+      event.target.value = ""
+      return
+    }
+    const selectedFiles = Array.from(files).slice(0, remainingSlots)
+
     setIsUploadingImages(true)
     try {
-      const uploadPromises = Array.from(files).map((file) => uploadEventFileToBackend(file, "image"))
+      const uploadPromises = selectedFiles.map((file) => uploadEventFileToBackend(file, "image"))
       const uploadedUrls = await Promise.all(uploadPromises)
       setFormData((prev) => ({
         ...prev,
         images: [...prev.images, ...uploadedUrls],
       }))
-      toast({ title: "Success", description: `${uploadedUrls.length} image(s) uploaded successfully` })
+      toast({
+        title: "Success",
+        description: `${uploadedUrls.length} gallery image(s) uploaded successfully${selectedFiles.length < files.length ? ". The gallery limit is 10 images." : ""}`,
+      })
       // Clear validation error for images
       if (tabValidationErrors.media) {
         setTabValidationErrors(prev => ({ ...prev, media: false }))
@@ -528,6 +545,31 @@ export default function CreateEvent({ organizerId }: { organizerId: string }) {
     } finally {
       setIsUploadingImages(false)
       if (event.target) event.target.value = ""
+    }
+  }
+
+  const handleBannerImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+
+    setIsUploadingBannerImage(true)
+    try {
+      const url = await uploadEventFileToBackend(file, "image")
+      setFormData((prev) => ({ ...prev, bannerImage: url }))
+      toast({ title: "Success", description: "Banner image uploaded successfully" })
+      if (tabValidationErrors.media) {
+        setTabValidationErrors((prev) => ({ ...prev, media: false }))
+      }
+    } catch (error) {
+      console.error("Error uploading banner image:", error)
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to upload banner image. Please try again.",
+        variant: "destructive",
+      })
+    } finally {
+      setIsUploadingBannerImage(false)
+      event.target.value = ""
     }
   }
 
@@ -723,13 +765,16 @@ export default function CreateEvent({ organizerId }: { organizerId: string }) {
           <CreateEventMediaTab
             formData={formData}
             setFormData={setFormData}
+            bannerImageInputRef={bannerImageInputRef}
             fileInputRef={fileInputRef}
             brochureInputRef={brochureInputRef}
             layoutPlanInputRef={layoutPlanInputRef}
+            isUploadingBannerImage={isUploadingBannerImage}
             isUploadingImages={isUploadingImages}
             isUploadingBrochure={isUploadingBrochure}
             isUploadingLayoutPlan={isUploadingLayoutPlan}
             showValidationErrors={showValidationErrors}
+            handleBannerImageUpload={handleBannerImageUpload}
             handleImageUpload={handleImageUpload}
             handleBrochureUpload={handleBrochureUpload}
             handleLayoutPlanUpload={handleLayoutPlanUpload}

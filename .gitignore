@@ -35,3 +35,10 @@ app/generated/prisma
 # Misc
 .DS_Store
 *.pem
+
+# Environment files
+.env.*
+!.env.example
+.env*
+
+!.env.example

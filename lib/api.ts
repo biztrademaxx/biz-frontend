@@ -1,6 +1,43 @@
 // lib/api.ts
 import { getVisitorDashboardPath } from "./profile-path";
 
+const NETWORK_ERROR_MESSAGE = "Network problem. Check your internet connection and try again.";
+const REQUEST_ERROR_MESSAGE = "We couldn't complete your request. Please try again.";
+
+function isNetworkFailureMessage(message: string): boolean {
+  const normalized = message.trim().replace(/^TypeError:\s*/i, "");
+  return (
+    /network error|^failed to fetch$|fetch failed|load failed|networkerror|err_internet_disconnected|econnrefused|econnreset|etimedout|enotfound|eai_again|cors/i.test(normalized)
+  );
+}
+
+export function getSafeApiErrorMessage(message: string, status: number): string {
+  const trimmed = message.trim();
+  if (!trimmed) return status >= 500 ? REQUEST_ERROR_MESSAGE : "Request failed. Please try again.";
+  if (isNetworkFailureMessage(trimmed)) return NETWORK_ERROR_MESSAGE;
+  if (status >= 500) return REQUEST_ERROR_MESSAGE;
+  if (
+    /https?:\/\/|CORS_ORIGIN|NEXT_PUBLIC_API_URL|EADDRINUSE|port 4000|failed to fetch|HTTP \d{3}|status(?: code)? \d{3}|expected JSON from|non-JSON response|invalid JSON|stack trace|Prisma|SQLSTATE|internal server error|(?:Type|Reference|Syntax)Error|cannot read properties| at [\w.]+\s+\(/i.test(trimmed)
+  ) {
+    return REQUEST_ERROR_MESSAGE;
+  }
+  return trimmed;
+}
+
+async function readApiResponseText(response: Response, path: string): Promise<string> {
+  try {
+    return await response.text();
+  } catch (cause: unknown) {
+    console.error("[apiFetch] Failed while reading API response", { path, cause });
+    const error: any = new Error(NETWORK_ERROR_MESSAGE);
+    error.kind = "network";
+    error.path = path;
+    error.status = response.status;
+    error.cause = cause;
+    throw error;
+  }
+}
+
 const DEFAULT_BACKEND_API_ORIGIN = "http://localhost:4000";
 
 function trimmedNextPublicApiUrl(): string {
@@ -142,7 +179,7 @@ function cloneFormData(fd: FormData): FormData {
  * If access token expires within `bufferSec`, refresh first — avoids 401 on large uploads
  * (e.g. POST /api/upload/brochure) when the token expired between page load and click.
  */
-async function refreshAccessTokenIfExpiringSoon(bufferSec = 120): Promise<void> {
+export async function refreshAccessTokenIfExpiringSoon(bufferSec = 120): Promise<void> {
   const token = getAccessToken();
   if (!token) return;
   const payload = decodeJwtPayload(token);
@@ -240,6 +277,14 @@ async function refreshAccessToken(): Promise<string | null> {
       body: JSON.stringify({ refreshToken }),
     });
 
+    if (!response.ok && (response.status >= 500 || response.status === 408 || response.status === 429)) {
+      const error: any = new Error(getSafeApiErrorMessage("", response.status));
+      error.kind = "http";
+      error.status = response.status;
+      error.path = "/api/auth/refresh";
+      throw error;
+    }
+
     if (!response.ok) {
       clearTokens();
       return null;
@@ -267,10 +312,16 @@ async function refreshAccessToken(): Promise<string | null> {
     });
 
     return newAccessToken;
-  } catch (error) {
-    console.error("Failed to refresh access token", error);
-    clearTokens();
-    return null;
+  } catch (cause: unknown) {
+    if (cause && typeof cause === "object" && "kind" in cause && cause.kind === "http") {
+      throw cause;
+    }
+    console.error("Failed to refresh access token", cause);
+    const error: any = new Error(NETWORK_ERROR_MESSAGE);
+    error.kind = "network";
+    error.path = "/api/auth/refresh";
+    error.cause = cause;
+    throw error;
   }
 }
 
@@ -279,7 +330,12 @@ async function refreshAccessToken(): Promise<string | null> {
  * Use for relative `/api/*` calls that may not exist or may return an HTML error document.
  */
 export async function safeResponseJson<T = unknown>(response: Response): Promise<T | null> {
-  const raw = await response.text()
+  let raw: string;
+  try {
+    raw = await response.text();
+  } catch {
+    return null;
+  }
   const trimmed = raw.trim()
   if (!trimmed) return null
   const contentType = response.headers.get("content-type") || ""
@@ -342,13 +398,10 @@ export async function apiFetch<T = any>(path: string, options: ApiRequestOptions
       headers: makeHeaders(firstAuth),
       body: buildBody(),
     });
-  } catch (cause: any) {
-    const base = getBackendApiBaseUrl();
-    const error: any = new Error(
-      `Network error while calling ${url}. ` +
-        `Ensure the Express API is running and reachable at ${base} (see biz-backend: npm run dev), ` +
-        `CORS_ORIGIN includes this app’s origin, NEXT_PUBLIC_API_URL matches the API, and port 4000 is not blocked (e.g. EADDRINUSE).`,
-    );
+  } catch (cause: unknown) {
+    console.error("[apiFetch] API connection failed", { path, cause });
+    const error: any = new Error(NETWORK_ERROR_MESSAGE);
+    error.kind = "network";
     error.path = path;
     error.url = url;
     error.cause = cause;
@@ -365,10 +418,10 @@ export async function apiFetch<T = any>(path: string, options: ApiRequestOptions
           headers: makeHeaders(`Bearer ${newToken}`),
           body: buildBody(),
         });
-      } catch (cause: any) {
-        const error: any = new Error(
-          `Network error while retrying ${url} after token refresh.`,
-        );
+      } catch (cause: unknown) {
+        console.error("[apiFetch] API retry after token refresh failed", { path, cause });
+        const error: any = new Error(NETWORK_ERROR_MESSAGE);
+        error.kind = "network";
         error.path = path;
         error.url = url;
         error.cause = cause;
@@ -378,31 +431,22 @@ export async function apiFetch<T = any>(path: string, options: ApiRequestOptions
   }
 
   if (!response.ok) {
-    const raw = await response.text();
+    const raw = await readApiResponseText(response, path);
     let errorBody: any = null;
     try {
       errorBody = raw.trim() ? JSON.parse(raw) : null;
     } catch {
-      errorBody = {
-        message: raw.trim()
-          ? raw.trim().slice(0, 800)
-          : `Request to ${path} failed with status ${response.status}`,
-      };
+      // Ignore non-JSON error pages so HTML and server internals never reach the UI.
     }
 
-    const primary =
-      errorBody?.message ||
-      errorBody?.error ||
-      `Request to ${path} failed with status ${response.status}`;
-    const detail = typeof errorBody?.details === "string" ? errorBody.details : "";
-    const message =
-      detail && !primary.includes(detail)
-        ? `${primary}${primary.endsWith(".") ? "" : "."} ${detail}`
-        : primary;
-
+    const primaryCandidate = errorBody?.message || errorBody?.error;
+    const primary = typeof primaryCandidate === "string" ? primaryCandidate : "";
+    const message = getSafeApiErrorMessage(primary, response.status);
     const error: any = new Error(message);
+    error.kind = isNetworkFailureMessage(primary) ? "network" : "http";
     error.status = response.status;
-    error.body = errorBody;
+    error.path = path;
+    error.body = { message, error: message };
     throw error;
   }
 
@@ -410,7 +454,7 @@ export async function apiFetch<T = any>(path: string, options: ApiRequestOptions
     return null as T;
   }
 
-  const raw = await response.text();
+  const raw = await readApiResponseText(response, path);
   const trimmed = raw.trim();
   if (!trimmed) {
     return null as T;
@@ -421,13 +465,13 @@ export async function apiFetch<T = any>(path: string, options: ApiRequestOptions
     trimmed.startsWith("{") ||
     trimmed.startsWith("[");
   if (!looksJson) {
-    const origin = getBrowserBackendApiOrigin();
-    const err: any = new Error(
-      `Expected JSON from ${path} but got a non-JSON response (${contentType || "unknown content-type"}). ` +
-        `Preview: "${trimmed.slice(0, 100).replace(/\s+/g, " ")}"… ` +
-        `Ensure the API is running at ${origin} (biz-backend), CORS allows this origin, ` +
-        `and NEXT_PUBLIC_API_URL is not set to this Next.js URL by mistake.`,
-    );
+    console.error("[apiFetch] API returned a non-JSON response", {
+      path,
+      contentType: contentType || "unknown content-type",
+      preview: trimmed.slice(0, 100).replace(/\s+/g, " "),
+    });
+    const err: any = new Error(REQUEST_ERROR_MESSAGE);
+    err.kind = "invalid_response";
     err.status = response.status;
     err.path = path;
     throw err;
@@ -435,10 +479,12 @@ export async function apiFetch<T = any>(path: string, options: ApiRequestOptions
   try {
     return JSON.parse(trimmed) as T;
   } catch (cause: unknown) {
-    const err: any = new Error(`Invalid JSON while parsing response from ${path}`);
+    const err: any = new Error(REQUEST_ERROR_MESSAGE);
+    err.kind = "invalid_response";
     err.status = response.status;
     err.path = path;
     err.cause = cause;
+    console.error("[apiFetch] API returned invalid JSON", { path, cause });
     throw err;
   }
 }

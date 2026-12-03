@@ -6,6 +6,7 @@ import { devLog } from "@/lib/dev-log"
 import { AppImage } from "@/components/app-image"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
+import Link from "next/link"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -13,6 +14,7 @@ import { Heart, Calendar as CalendarIcon, MapPin } from "lucide-react"
 import { Event } from "./events-section" // reusing Event type
 import { TicketType } from "@prisma/client"
 import { apiFetch, getCurrentUserId } from "@/lib/api"
+import { eventPublicPath } from "@/lib/event-path"
 import {
   DEFAULT_EVENT_IMAGE,
   eventCardImageClassName,
@@ -213,7 +215,10 @@ export function PastEvents({ userId }: PastEventsProps) {
             </p>
 
             {/* Event Card */}
-           <div className="flex w-full min-w-0 flex-col overflow-hidden rounded-lg border border-gray-200 bg-white transition-shadow hover:shadow-md sm:flex-row">
+           <Link
+             href={eventPublicPath(event)}
+             className="flex w-full min-w-0 flex-col overflow-hidden rounded-lg border border-gray-200 bg-white transition-shadow hover:shadow-md sm:flex-row"
+           >
              <div
                className={cn(
                  "relative mx-auto mt-3 h-32 w-[calc(100%-1.5rem)] shrink-0 overflow-hidden rounded-2xl sm:mx-3 sm:w-40",
@@ -274,7 +279,7 @@ export function PastEvents({ userId }: PastEventsProps) {
                  </div>
                </div>
              </div>
-           </div>
+           </Link>
           </div>
         )})}
       </div>

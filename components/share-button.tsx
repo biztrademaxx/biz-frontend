@@ -4,17 +4,20 @@ import { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Share2 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
+import { eventPublicPath } from "@/lib/event-path"
 
 interface ShareButtonProps {
   id: string
+  slug?: string | null
   title: string
-  type: "event" | "blog"
+  type: "event" | "blog" | "venue"
   children?: ReactNode
   className?: string
 }
 
 export function ShareButton({
   id,
+  slug,
   title,
   type,
   children,
@@ -26,7 +29,8 @@ export function ShareButton({
     e.preventDefault()
     e.stopPropagation()
 
-    const shareUrl = `${window.location.origin}/${type}/${id}`
+    const sharePath = type === "event" ? eventPublicPath({ id, slug }) : `/${type}/${id}`
+    const shareUrl = `${window.location.origin}${sharePath}`
 
     if (navigator.share) {
       try {

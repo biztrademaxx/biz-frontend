@@ -1,6 +1,7 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
+import { readAdminListUrl, writeAdminListUrl, parseAdminListPage, listenForAdminListNavigation } from "@/lib/admin-list-url"
 import { useRouter } from "next/navigation"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -24,6 +25,7 @@ import {
   Download,
   MoreHorizontal,
   Plus,
+  Trash2,
 } from "lucide-react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -171,9 +173,8 @@ function getInitials(company?: string) {
     .toUpperCase()
 }
 
-// Keys used to persist "where the admin was" across the trip to the
-// public organizer profile page and back, since the admin dashboard is a
-// single-page app (no per-section URLs) and can't rely on query params.
+// Keep the organizer list in this browser tab across refreshes and trips
+// to public profiles. The dashboard shell also remembers the active section.
 const ORGANIZERS_RETURN_SECTION_KEY = "admin:returnSection"
 const ORGANIZERS_LIST_STATE_KEY = "admin:organizers:listState"
 
@@ -199,6 +200,7 @@ export default function OrganizerManagement({ initialTab = "all" }: { initialTab
   const [activeTab, setActiveTab] = useState<"all" | "bulk-import">(initialTab)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [sendingEmailFor, setSendingEmailFor] = useState<string | null>(null)
+  const [deletingOrganizerId, setDeletingOrganizerId] = useState<string | null>(null)
   const [bulkSending, setBulkSending] = useState(false)
   const [bulkApproving, setBulkApproving] = useState(false)
   const [editingOrganizer, setEditingOrganizer] = useState<OrganizerEditFormData | null>(null)
@@ -207,7 +209,8 @@ export default function OrganizerManagement({ initialTab = "all" }: { initialTab
   const [avatarFile, setAvatarFile] = useState<File | null>(null)
   // Gates the debounced fetch effect until we've had a chance to restore
   // saved list state from sessionStorage, so it doesn't fetch page 1 first.
-  const [hydratedFromUrl, setHydratedFromUrl] = useState(false)
+  const [listStateRestored, setListStateRestored] = useState(false)
+  const fetchIdRef = useRef(0)
 
   const fetchOrganizerStats = async () => {
     try {
@@ -240,30 +243,44 @@ export default function OrganizerManagement({ initialTab = "all" }: { initialTab
     }
   };
 
-  // Restore list state (page/search/country/tab) from sessionStorage on
-  // mount. This is set right before navigating to a profile page, so coming
-  // back lands on the exact same page/search/tab/filter instead of resetting.
+  // Restore before fetching; explicit page links override this tab's saved list.
   useEffect(() => {
-    try {
-      const raw = sessionStorage.getItem(ORGANIZERS_LIST_STATE_KEY)
-      if (raw) {
-        const saved = JSON.parse(raw) as {
-          page?: number
-          search?: string
-          country?: string
-          tab?: "all" | "bulk-import"
-        }
-        if (saved.page) setCurrentPage(saved.page)
-        if (saved.search) setSearchTerm(saved.search)
-        if (saved.country) setSelectedCountry(saved.country)
-        if (saved.tab === "all" || saved.tab === "bulk-import") setActiveTab(saved.tab)
-        sessionStorage.removeItem(ORGANIZERS_LIST_STATE_KEY)
+    const restore = () => {
+      let saved = { page: 1, search: "", country: "all" }
+      try {
+        saved = { ...saved, ...JSON.parse(sessionStorage.getItem(ORGANIZERS_LIST_STATE_KEY) || "{}") }
+      } catch {
+        /* ignore malformed/blocked storage */
       }
-    } catch {
-      /* ignore malformed/blocked storage */
+      const state = (initialTab === "all" ? readAdminListUrl("organizers") : null) ?? saved
+      setCurrentPage(parseAdminListPage(state.page))
+      setSearchTerm(typeof state.search === "string" ? state.search : "")
+      setSelectedCountry(typeof state.country === "string" && state.country ? state.country : "all")
+      setListStateRestored(true)
     }
-    setHydratedFromUrl(true)
-  }, [])
+    restore()
+    if (initialTab === "all") return listenForAdminListNavigation("organizers", restore)
+  }, [initialTab])
+
+  useEffect(() => {
+    if (!listStateRestored) return
+    try {
+      sessionStorage.setItem(
+        ORGANIZERS_LIST_STATE_KEY,
+        JSON.stringify({
+          page: currentPage,
+          search: searchTerm,
+          country: selectedCountry,
+          tab: activeTab,
+        })
+      )
+    } catch {
+      /* ignore blocked/full storage */
+    }
+    if (initialTab === "all") writeAdminListUrl("organizers", {
+      page: currentPage, search: searchTerm, country: selectedCountry,
+    })
+  }, [currentPage, searchTerm, selectedCountry, activeTab, listStateRestored, initialTab])
 
   useEffect(() => {
     const loadCountries = async () => {
@@ -278,13 +295,13 @@ export default function OrganizerManagement({ initialTab = "all" }: { initialTab
   }, [])
 
   useEffect(() => {
-    if (!hydratedFromUrl) return
+    if (!listStateRestored) return
     const timer = setTimeout(() => {
       fetchOrganizers(currentPage, searchTerm, selectedCountry)
     }, 250)
 
-    return () => clearTimeout(timer)
-  }, [currentPage, searchTerm, selectedCountry, hydratedFromUrl])
+    return () => { clearTimeout(timer); fetchIdRef.current += 1 }
+  }, [currentPage, searchTerm, selectedCountry, listStateRestored])
 
   useEffect(() => {
     fetchOrganizerStats();
@@ -295,6 +312,7 @@ export default function OrganizerManagement({ initialTab = "all" }: { initialTab
   }, [initialTab])
 
   const fetchOrganizers = async (pageArg?: number, searchArg?: string, countryArg?: string) => {
+    const fetchId = ++fetchIdRef.current
     try {
       const page = typeof pageArg === "number" ? pageArg : currentPage
       setLoading(true)
@@ -318,6 +336,7 @@ export default function OrganizerManagement({ initialTab = "all" }: { initialTab
         pagination?: { page?: number; limit?: number; total?: number; totalPages?: number }
         stats?: { total?: number; verified?: number; premium?: number; pending?: number }
       }>(`/organizers?${query.toString()}`)
+      if (fetchId !== fetchIdRef.current) return
       const list = data?.data ?? (data as any)?.organizers ?? []
       setOrganizers(Array.isArray(list) ? list : [])
       const incomingTotal = Number(data?.pagination?.total ?? list?.length ?? 0)
@@ -329,11 +348,12 @@ export default function OrganizerManagement({ initialTab = "all" }: { initialTab
       }
       setSelectedIds(new Set())
     } catch (err) {
+      if (fetchId !== fetchIdRef.current) return
       console.error("Error fetching organizers:", err)
       setError("Failed to load organizers")
       toast({ title: "Error", description: "Failed to load organizers", variant: "destructive" })
     } finally {
-      setLoading(false)
+      if (fetchId === fetchIdRef.current) setLoading(false)
     }
   }
 
@@ -351,6 +371,39 @@ export default function OrganizerManagement({ initialTab = "all" }: { initialTab
         description: e?.message || "Could not approve organizer",
         variant: "destructive",
       })
+    }
+  }
+
+  const handleDeleteOrganizer = async (organizer: TransformedOrganizer) => {
+    if (organizer.totalEvents > 0) {
+      toast({
+        title: "Organizer has events",
+        description: "Delete or reassign the organizer's events before deleting the organizer.",
+        variant: "destructive",
+      })
+      return
+    }
+
+    if (!window.confirm(`Delete organizer \"${organizer.name}\"? This cannot be undone.`)) return
+
+    setDeletingOrganizerId(organizer.id)
+    try {
+      await adminApi(`/organizers/${organizer.id}`, { method: "DELETE" })
+      setSelectedIds((previous) => {
+        const next = new Set(previous)
+        next.delete(organizer.id)
+        return next
+      })
+      toast({ title: "Organizer deleted", description: `${organizer.name} was deleted successfully.` })
+      await Promise.all([fetchOrganizers(currentPage, searchTerm, selectedCountry), fetchOrganizerStats()])
+    } catch (error) {
+      toast({
+        title: "Could not delete organizer",
+        description: error instanceof Error ? error.message : "Please try again.",
+        variant: "destructive",
+      })
+    } finally {
+      setDeletingOrganizerId(null)
     }
   }
 
@@ -415,16 +468,6 @@ export default function OrganizerManagement({ initialTab = "all" }: { initialTab
 
   const handleOpenOrganizerProfile = (organizer: TransformedOrganizer) => {
     try {
-      // Remember exactly where we are in this list so we can restore it.
-      sessionStorage.setItem(
-        ORGANIZERS_LIST_STATE_KEY,
-        JSON.stringify({
-          page: currentPage,
-          search: searchTerm.trim(),
-          country: selectedCountry,
-          tab: activeTab,
-        })
-      )
       // Tell the dashboard shell which section/sub-section to reopen.
       sessionStorage.setItem(
         ORGANIZERS_RETURN_SECTION_KEY,
@@ -915,7 +958,7 @@ export default function OrganizerManagement({ initialTab = "all" }: { initialTab
                         {new Date(organizer.joinDate).toLocaleDateString("en-US", { month: "short", year: "numeric" })}
                       </td>
                       <td className="px-4 py-4">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           {!isVerified && (
                             <button
                               type="button"
@@ -949,6 +992,21 @@ export default function OrganizerManagement({ initialTab = "all" }: { initialTab
                             className="text-xs font-medium px-3 py-1.5 rounded-lg border border-blue-200 text-blue-700 hover:bg-blue-50 transition-colors"
                           >
                             Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteOrganizer(organizer)}
+                            disabled={organizer.totalEvents > 0 || deletingOrganizerId === organizer.id}
+                            title={
+                              organizer.totalEvents > 0
+                                ? "Delete or reassign this organizer's events before deleting"
+                                : "Delete organizer"
+                            }
+                            aria-label={`Delete organizer ${organizer.name}`}
+                            className="inline-flex items-center gap-1 text-xs font-medium px-3 py-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            {deletingOrganizerId === organizer.id ? "Deleting…" : "Delete"}
                           </button>
                         </div>
                       </td>

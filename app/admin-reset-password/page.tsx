@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Lock, ArrowLeft, Loader2, Eye, EyeOff } from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import { getSafeApiErrorMessage } from "@/lib/api"
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000"
 
@@ -68,10 +69,12 @@ function AdminResetPasswordForm() {
       if (res.ok && data.success) {
         setSuccess(data.message || "Password updated. You can sign in with your new password.")
       } else {
-        setError(data.error || data.details || "Could not reset password")
+        const message = typeof data.error === "string" ? data.error : typeof data.message === "string" ? data.message : ""
+        setError(getSafeApiErrorMessage(message, res.status))
       }
-    } catch {
-      setError("Network error. Is the API running?")
+    } catch (cause) {
+      console.error("[admin-reset-password] Request failed", cause)
+      setError(getSafeApiErrorMessage(cause instanceof Error ? cause.message : "network error", 0))
     } finally {
       setIsLoading(false)
     }

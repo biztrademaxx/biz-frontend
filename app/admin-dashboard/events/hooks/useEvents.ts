@@ -1,12 +1,15 @@
 "use client"
 
 import { useState, useEffect, useCallback, useRef } from "react"
+import { readAdminListUrl, writeAdminListUrl, parseAdminListPage, listenForAdminListNavigation } from "@/lib/admin-list-url"
 import { toast } from "@/hooks/use-toast"
 import * as api from "../services/events.api"
 import type { Event, Category } from "../types/event.types"
 import { getOrganizerDisplay, getCategoryDisplay } from "../types/event.types"
+import { getAssignmentName } from "../event-assignment"
 
 const PAGE_SIZE = 15
+const EVENTS_LIST_STATE_KEY = "admin:events:listState"
 
 function normalizeStatusLabel(status: unknown): Event["status"] {
   const raw = String(status ?? "").trim().toUpperCase()
@@ -30,7 +33,9 @@ function normalizeStatusLabel(status: unknown): Event["status"] {
 }
 
 function normalizeEvent(raw: any): Event {
-  const organizerStr = getOrganizerDisplay(raw.organizer)
+  const organizerDetails = raw.organizer && typeof raw.organizer === "object" ? raw.organizer : raw.organizerDetails ?? null
+  const venueDetails = raw.venue && typeof raw.venue === "object" ? raw.venue : raw.venueDetails ?? null
+  const organizerStr = organizerDetails ? getAssignmentName(organizerDetails, "organizers") : getOrganizerDisplay(raw.organizer)
   const categoryVal = Array.isArray(raw.category)
     ? raw.category
     : typeof raw.category === "string" && raw.category.trim()
@@ -40,6 +45,10 @@ function normalizeEvent(raw: any): Event {
   return {
     ...raw,
     organizer: organizerStr,
+    organizerId: raw.organizerId ?? organizerDetails?.id ?? "",
+    venueId: raw.venueId === null ? null : raw.venueId ?? venueDetails?.id ?? null,
+    organizerDetails,
+    venueDetails: raw.venueId === null ? null : venueDetails,
     category: categoryStr,
     date: raw.startDate ?? raw.date ?? "",
     endDate: raw.endDate ?? "",
@@ -49,7 +58,7 @@ function normalizeEvent(raw: any): Event {
     organizerEmail:
       raw.organizer && typeof raw.organizer === "object"
         ? ((raw.organizer as { email?: string }).email ?? null)
-        : null,
+        : organizerDetails?.email ?? raw.organizerEmail ?? null,
     status: normalizeStatusLabel(raw.status),
     attendees: raw.currentAttendees ?? raw.attendees ?? 0,
     maxCapacity: raw.maxAttendees ?? raw.maxCapacity ?? 0,
@@ -76,6 +85,7 @@ export function useEvents() {
   const [selectedCountry, setSelectedCountry] = useState("all")
   const [activeTab, setActiveTab] = useState("all")
   const [page, setPage] = useState(1)
+  const [listStateRestored, setListStateRestored] = useState(false)
   const [pagination, setPagination] = useState<api.EventPagination>({
     page: 1,
     limit: PAGE_SIZE,
@@ -103,14 +113,63 @@ export function useEvents() {
   const [sendingMail, setSendingMail] = useState(false)
   const [sendingMailFor, setSendingMailFor] = useState<string | null>(null)
   const fetchIdRef = useRef(0)
+  const editRequestIdRef = useRef(0)
+
+  // Restore the explicit URL or saved list before requesting any events.
+  useEffect(() => {
+    const restore = () => {
+      let saved = { page: 1, search: "", status: "all", category: "all", country: "all", tab: "all" }
+      try {
+        saved = { ...saved, ...JSON.parse(sessionStorage.getItem(EVENTS_LIST_STATE_KEY) || "{}") }
+      } catch {
+        /* ignore malformed/blocked storage */
+      }
+      const state = readAdminListUrl("events") ?? saved
+      const search = typeof state.search === "string" ? state.search : ""
+      setPage(parseAdminListPage(state.page))
+      setSearchTerm(search)
+      setDebouncedSearch(search.trim())
+      setSelectedStatus(typeof state.status === "string" && state.status ? state.status : "all")
+      setSelectedCategory(typeof state.category === "string" && state.category ? state.category : "all")
+      setSelectedCountry(typeof state.country === "string" && state.country ? state.country : "all")
+      setActiveTab(typeof state.tab === "string" && state.tab ? state.tab : "all")
+      setListStateRestored(true)
+    }
+    restore()
+    return listenForAdminListNavigation("events", restore)
+  }, [])
 
   useEffect(() => {
+    if (!listStateRestored) return
+    try {
+      sessionStorage.setItem(
+        EVENTS_LIST_STATE_KEY,
+        JSON.stringify({
+          page,
+          search: debouncedSearch,
+          status: selectedStatus,
+          category: selectedCategory,
+          country: selectedCountry,
+          tab: activeTab,
+        }),
+      )
+    } catch {
+      /* ignore blocked/full storage */
+    }
+    writeAdminListUrl("events", {
+      page, search: debouncedSearch, status: selectedStatus,
+      category: selectedCategory, country: selectedCountry, tab: activeTab,
+    })
+  }, [page, debouncedSearch, selectedStatus, selectedCategory, selectedCountry, activeTab, listStateRestored])
+
+  useEffect(() => {
+    if (!listStateRestored || searchTerm.trim() === debouncedSearch) return
     const t = setTimeout(() => {
       setDebouncedSearch(searchTerm.trim())
       setPage(1)
     }, 350)
     return () => clearTimeout(t)
-  }, [searchTerm])
+  }, [searchTerm, debouncedSearch, listStateRestored])
 
   const fetchStats = useCallback(async () => {
     try {
@@ -138,6 +197,8 @@ export function useEvents() {
       const list = data.events ?? data.data?.events ?? []
       setEvents((Array.isArray(list) ? list : []).map(normalizeEvent))
       if (data.pagination) {
+        const lastPage = Math.max(1, data.pagination.totalPages)
+        if (page > lastPage) setPage(lastPage)
         setPagination(data.pagination)
       }
     } catch (error) {
@@ -167,12 +228,14 @@ export function useEvents() {
   }, [])
 
   useEffect(() => {
+    if (!listStateRestored) return
     if (activeTab === "send-email" || activeTab === "email-verified") {
       setLoading(false)
       return
     }
     void fetchEvents()
-  }, [fetchEvents, activeTab])
+    return () => { fetchIdRef.current += 1 }
+  }, [fetchEvents, activeTab, listStateRestored])
 
   useEffect(() => {
     void fetchStats()
@@ -458,9 +521,22 @@ export function useEvents() {
     [refreshAfterMutation]
   )
 
-  const handleEditEvent = useCallback((event: Event) => {
-    setSelectedEvent(event)
-    setIsEditing(true)
+  const handleEditEvent = useCallback(async (event: Event) => {
+    const requestId = ++editRequestIdRef.current
+    setLoading(true)
+    try {
+      const result = await api.getEventById(event.id)
+      if (requestId !== editRequestIdRef.current) return
+      if (!result.data || typeof result.data !== "object") throw new Error("Could not load event details")
+      setSelectedEvent(normalizeEvent({ ...event, ...result.data }))
+      setIsEditing(true)
+    } catch (error) {
+      if (requestId === editRequestIdRef.current) {
+        toast({ title: "Error", description: error instanceof Error ? error.message : "Could not load event details", variant: "destructive" })
+      }
+    } finally {
+      if (requestId === editRequestIdRef.current) setLoading(false)
+    }
   }, [])
 
   const handleSaveEvent = useCallback(

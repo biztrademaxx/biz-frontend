@@ -50,6 +50,7 @@ export function getDefaultCreateEventFormData(): EventFormData {
         isFixed: true,
       },
     ],
+    bannerImage: "",
     images: [],
     brochure: "",
     layoutPlan: "",

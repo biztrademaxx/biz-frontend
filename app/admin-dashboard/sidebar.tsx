@@ -13,6 +13,7 @@ import {
   MapPin,
   UserCircle,
   DollarSign,
+  CreditCard,
   FileText,
   Megaphone,
   BarChart3,
@@ -88,6 +89,7 @@ import PushNotifications from "./push-notifications"
 import PushTemplates from "./push-templates"
 import FinancialPaymentsPage from "./financial/payments/page"
 import FinancialSubscriptionsPage from "./financial/subscriptions/page"
+import SubscriptionPlansPage from "./subscription-plans/page"
 import FinancialInvoicesPage from "./financial/invoices/page"
 import FinancialTransactionsPage from "./financial/transactions/page"
 import PaymentIntegrationsPage from "./integrations/page"
@@ -128,6 +130,7 @@ import {
   adminUpgradeCard,
 } from "./admin-dashboard-theme"
 import { cn } from "@/lib/utils"
+import { ADMIN_LIST_QUERY_KEYS } from "@/lib/admin-list-url"
 
 interface AdminDashboardProps {
   userRole: "SUPER_ADMIN" | "SUB_ADMIN"
@@ -182,6 +185,7 @@ const MENU_PERMISSIONS = {
   "visitors-events": "visitors-events",
   "visitors-connections": "visitors-connections",
   "visitors-appointments": "visitors-appointments",
+  "subscription-plans": "subscription-plans",
   financial: "financial",
   "financial-payments": "financial-payments",
   "financial-subscriptions": "financial-subscriptions",
@@ -244,9 +248,8 @@ const LEGACY_PERMISSION_ALIASES: Record<string, string[]> = {
   "settings-deactivations": ["settings-modules"],
 }
 
-// sessionStorage key set by child pages (e.g. OrganizerManagement) right
-// before navigating away to a full page route, so we can reopen the same
-// section/sub-section when the admin comes back.
+// Keep the active section across refreshes and trips to full-page routes.
+// Child pages can also set this key before navigating away.
 const RETURN_SECTION_KEY = "admin:returnSection"
 
 export default function AdminDashboard({ userRole, userPermissions }: AdminDashboardProps) {
@@ -256,29 +259,61 @@ export default function AdminDashboard({ userRole, userPermissions }: AdminDashb
   const [activeSubSection, setActiveSubSection] = useState("")
   const [openMenus, setOpenMenus] = useState<Set<string>>(new Set(["dashboard"]))
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [sectionRestored, setSectionRestored] = useState(false)
 
-  // Restore section/sub-section if we're returning from a page we navigated
-  // away to (e.g. an organizer's public profile). Runs once on mount.
+  // Explicit links take priority over the section saved in this tab.
   useEffect(() => {
-    try {
-      const raw = sessionStorage.getItem(RETURN_SECTION_KEY)
-      if (raw) {
-        const saved = JSON.parse(raw) as { section?: string; sub?: string }
-        if (saved.section) {
-          setActiveSection(saved.section)
-          setActiveSubSection(saved.sub || "")
-          setOpenMenus((prev) => {
-            const next = new Set(prev)
-            next.add(saved.section!)
-            return next
-          })
+    const restoreSection = () => {
+      const params = new URLSearchParams(window.location.search)
+      const requestedItem = sidebarItems.find((item) => item.id === params.get("section"))
+      let saved: { section?: string; sub?: string } = {}
+      if (requestedItem) {
+        const requestedSub = params.get("sub")
+        saved = {
+          section: requestedItem.id,
+          sub: requestedItem.subItems?.some((item) => item.id === requestedSub) ? requestedSub! : "",
         }
-        sessionStorage.removeItem(RETURN_SECTION_KEY)
+      } else {
+        try {
+          saved = JSON.parse(sessionStorage.getItem(RETURN_SECTION_KEY) || "{}") || {}
+        } catch {
+          /* ignore malformed/blocked storage */
+        }
       }
-    } catch {
-      /* ignore malformed/blocked storage */
+      if (saved.section) {
+        setActiveSection(saved.section)
+        setActiveSubSection(saved.sub || "")
+        setOpenMenus((previous) => new Set([...previous, saved.section!]))
+      }
+      setSectionRestored(true)
     }
+    restoreSection()
+    window.addEventListener("popstate", restoreSection)
+    return () => window.removeEventListener("popstate", restoreSection)
   }, [])
+
+  useEffect(() => {
+    if (!sectionRestored) return
+    try {
+      sessionStorage.setItem(
+        RETURN_SECTION_KEY,
+        JSON.stringify({ section: activeSection, sub: activeSubSection })
+      )
+    } catch {
+      /* ignore blocked/full storage */
+    }
+    const url = new URL(window.location.href)
+    if (url.searchParams.get("section") !== activeSection ||
+        (url.searchParams.get("sub") || "") !== activeSubSection) {
+      for (const key of ADMIN_LIST_QUERY_KEYS) url.searchParams.delete(key)
+    }
+    url.searchParams.set("section", activeSection)
+    if (activeSubSection) url.searchParams.set("sub", activeSubSection)
+    else url.searchParams.delete("sub")
+    if (url.href !== window.location.href) {
+      window.history.replaceState(window.history.state, "", url)
+    }
+  }, [activeSection, activeSubSection, sectionRestored])
 
   const hasPermission = (itemId: string): boolean => {
     if (userRole === "SUPER_ADMIN") return true
@@ -420,6 +455,11 @@ export default function AdminDashboard({ userRole, userPermissions }: AdminDashb
       subItems: [
         { title: "Contact inquiry", id: "contact-inquiries" },
       ],
+    },
+    {
+      title: "Subscription Plan",
+      icon: CreditCard,
+      id: "subscription-plans",
     },
     {
       title: "Financial & Transactions",
@@ -603,11 +643,11 @@ export default function AdminDashboard({ userRole, userPermissions }: AdminDashb
         case "bulk-data":
           return <ImportPage />
         case "countries":
-          return <CountriesManagement activeTab="countries" />
+          return <CountriesManagement key="countries" activeTab="countries" onTabChange={(tab) => navigateToSubSection("locations", tab)} />
         case "states":
-          return <CountriesManagement activeTab="states" />
+          return <CountriesManagement key="states" activeTab="states" onTabChange={(tab) => navigateToSubSection("locations", tab)} />
         case "cities":
-          return <CountriesManagement activeTab="cities" />
+          return <CountriesManagement key="cities" activeTab="cities" onTabChange={(tab) => navigateToSubSection("locations", tab)} />
         case "organizers-add":
           return <AddOrganizerForm />
         case "organizers-all":
@@ -757,7 +797,7 @@ export default function AdminDashboard({ userRole, userPermissions }: AdminDashb
       case "events":
         return <EventManagement onPromote={navigateToEventPromotions} />
       case "locations":
-        return <CountriesManagement activeTab="countries" />
+        return <CountriesManagement key="countries" activeTab="countries" onTabChange={(tab) => navigateToSubSection("locations", tab)} />
       case "organizers":
         return <OrganizerManagement />
       case "exhibitors":
@@ -768,6 +808,8 @@ export default function AdminDashboard({ userRole, userPermissions }: AdminDashb
         return <VenueManagement />
       case "visitors":
         return <VisitorManagement />
+      case "subscription-plans":
+        return <SubscriptionPlansPage />
       case "financial":
         return <FinancialPaymentsPage />
       case "content":
@@ -986,7 +1028,7 @@ export default function AdminDashboard({ userRole, userPermissions }: AdminDashb
         </div>
 
         <main className={cn("min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-5 lg:p-8", adminPageBg)}>
-          <div className="min-h-0 w-full min-w-0 max-w-full">{renderContent()}</div>
+          <div className="min-h-0 w-full min-w-0 max-w-full">{sectionRestored ? renderContent() : null}</div>
         </main>
       </div>
     </div>

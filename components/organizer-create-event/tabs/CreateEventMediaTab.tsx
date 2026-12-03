@@ -12,13 +12,16 @@ import type { EventFormData } from "../types"
 export type CreateEventMediaTabProps = {
   formData: EventFormData
   setFormData: React.Dispatch<React.SetStateAction<EventFormData>>
+  bannerImageInputRef: React.RefObject<HTMLInputElement | null>
   fileInputRef: React.RefObject<HTMLInputElement | null>
   brochureInputRef: React.RefObject<HTMLInputElement | null>
   layoutPlanInputRef: React.RefObject<HTMLInputElement | null>
+  isUploadingBannerImage: boolean
   isUploadingImages: boolean
   isUploadingBrochure: boolean
   isUploadingLayoutPlan: boolean
   showValidationErrors: boolean
+  handleBannerImageUpload: (e: React.ChangeEvent<HTMLInputElement>) => void
   handleImageUpload: (e: React.ChangeEvent<HTMLInputElement>) => void
   handleBrochureUpload: (e: React.ChangeEvent<HTMLInputElement>) => void
   handleLayoutPlanUpload: (e: React.ChangeEvent<HTMLInputElement>) => void
@@ -27,19 +30,30 @@ export type CreateEventMediaTabProps = {
 export function CreateEventMediaTab({
   formData,
   setFormData,
+  bannerImageInputRef,
   fileInputRef,
   brochureInputRef,
   layoutPlanInputRef,
+  isUploadingBannerImage,
   isUploadingImages,
   isUploadingBrochure,
   isUploadingLayoutPlan,
   showValidationErrors,
+  handleBannerImageUpload,
   handleImageUpload,
   handleBrochureUpload,
   handleLayoutPlanUpload,
 }: CreateEventMediaTabProps) {
   return (
     <>
+      <input
+        type="file"
+        ref={bannerImageInputRef}
+        onChange={handleBannerImageUpload}
+        accept="image/*"
+        className="hidden"
+        disabled={isUploadingBannerImage}
+      />
       <input
         type="file"
         ref={fileInputRef}
@@ -70,14 +84,88 @@ export function CreateEventMediaTab({
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Upload className="w-5 h-5" />
-            Event Images *
+            Banner Image *
           </CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Upload at least one image for your event (maximum 10 images)
-          </p>
+          <p className="text-sm text-muted-foreground">Upload the main image displayed for your event.</p>
         </CardHeader>
         <CardContent className="space-y-4">
           <div
+            id="bannerImage"
+            className={`border-2 border-dashed border-gray-300 rounded-lg p-6 text-center transition-colors ${
+              isUploadingBannerImage ? "opacity-50 cursor-not-allowed" : "cursor-pointer hover:border-gray-400"
+            } ${showValidationErrors && !formData.bannerImage ? "border-red-500" : ""}`}
+            onClick={() => !isUploadingBannerImage && bannerImageInputRef.current?.click()}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault()
+                if (!isUploadingBannerImage) bannerImageInputRef.current?.click()
+              }
+            }}
+            role="button"
+            tabIndex={0}
+          >
+            {isUploadingBannerImage ? (
+              <>
+                <Loader2 className="w-10 h-10 mx-auto text-gray-400 mb-3 animate-spin" />
+                <p className="text-gray-600">Uploading banner image...</p>
+              </>
+            ) : (
+              <>
+                <Upload className="w-10 h-10 mx-auto text-gray-400 mb-3" />
+                <p className="text-gray-600 mb-3">Click to upload a banner image</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    bannerImageInputRef.current?.click()
+                  }}
+                >
+                  Choose Banner Image
+                </Button>
+              </>
+            )}
+          </div>
+
+          {showValidationErrors && !formData.bannerImage && (
+            <p className="text-sm text-red-500">A banner image is required</p>
+          )}
+
+          {formData.bannerImage && (
+            <div className="relative max-w-2xl overflow-hidden rounded-lg border">
+              <Image
+                src={formData.bannerImage}
+                alt="Event banner preview"
+                width={1200}
+                height={400}
+                className="h-40 w-full object-cover sm:h-56"
+              />
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                className="absolute right-2 top-2"
+                aria-label="Remove banner image"
+                onClick={() => setFormData((prev) => ({ ...prev, bannerImage: "" }))}
+              >
+                <X className="w-3 h-3" />
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Upload className="w-5 h-5" />
+            Gallery Images *
+          </CardTitle>
+          <p className="text-sm text-muted-foreground">Upload at least one gallery image (maximum 10 images).</p>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div
+            id="images"
             className={`border-2 border-dashed border-gray-300 rounded-lg p-8 text-center ${isUploadingImages ? "opacity-50 cursor-not-allowed" : "cursor-pointer hover:border-gray-400"
               } transition-colors ${showValidationErrors && formData.images.length === 0 ? "border-red-500" : ""}`}
             onClick={() => !isUploadingImages && fileInputRef.current?.click()}

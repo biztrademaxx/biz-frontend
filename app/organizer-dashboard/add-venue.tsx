@@ -25,6 +25,9 @@ interface Venue {
   email: string
   phone?: string
   avatar?: string
+  logo?: string
+  venueImages?: string[]
+  images?: string[]
   venueName?: string
   venueDescription?: string
   venueAddress?: string
@@ -81,6 +84,17 @@ const FILTER_ALL_COUNTRIES = "__all__"
 
 function getVenueCountryLabel(venue: Venue): string {
   return (venue.venueCountry || venue.country || "").trim()
+}
+
+function getVenueCardImage(venue: Venue): string | undefined {
+  return [
+    ...(venue.venueImages ?? []),
+    ...(venue.images ?? []),
+    venue.logo,
+    venue.avatar,
+  ].find(
+    (image): image is string => typeof image === "string" && image.trim().length > 0,
+  )?.trim()
 }
 
 function venueMatchesCountryName(venue: Venue, countryName: string): boolean {
@@ -171,21 +185,37 @@ export default function AddVenue({ organizerId, onVenueChange, selectedVenueId }
   const fetchVenues = async (countryName?: string) => {
     try {
       setVenuesLoading(true)
-      const params = new URLSearchParams({ limit: "500" })
-      if (countryName?.trim()) params.set("country", countryName.trim())
-      const response = await fetch(`/api/venues?${params.toString()}`)
-      if (response.ok) {
-        const result = await response.json()
-        devLog("[v0] Venues API response:", result)
+      const pageSize = 100
+      const fetchPage = async (page: number) => {
+        const params = new URLSearchParams({ limit: String(pageSize), page: String(page) })
+        if (countryName?.trim()) params.set("country", countryName.trim())
 
-        if (result.success && Array.isArray(result.data)) {
-          setVenues(result.data)
-          devLog("[v0] Loaded venues:", result.data.length)
-        } else {
-          console.error("[v0] Invalid API response format:", result)
-          setVenues([])
+        const response = await fetch(`/api/venues?${params.toString()}`)
+        if (!response.ok) throw new Error(`Venue request failed (${response.status})`)
+
+        const result = await response.json()
+        if (!result?.success || !Array.isArray(result.data)) {
+          throw new Error("Invalid venues response")
         }
+        return result
       }
+
+      const firstPage = await fetchPage(1)
+      const totalPages = Math.max(1, Math.floor(Number(firstPage.pagination?.totalPages) || 1))
+      const pageResults = [firstPage]
+
+      // The public venues endpoint caps page size at 100, so fetch subsequent pages too.
+      for (let startPage = 2; startPage <= totalPages; startPage += 5) {
+        const pagesInBatch = Math.min(5, totalPages - startPage + 1)
+        const batch = await Promise.all(
+          Array.from({ length: pagesInBatch }, (_, index) => fetchPage(startPage + index)),
+        )
+        pageResults.push(...batch)
+      }
+
+      const allVenues = pageResults.flatMap((result) => result.data as Venue[])
+      setVenues(allVenues)
+      devLog("[v0] Loaded venues:", allVenues.length)
     } catch (error) {
       console.error("Error fetching venues:", error)
       setVenues([])
@@ -605,7 +635,7 @@ export default function AddVenue({ organizerId, onVenueChange, selectedVenueId }
                     <CardContent className="flex h-full flex-col p-4">
                       <div className="flex items-start gap-3">
                         <Avatar className="h-12 w-12 shrink-0">
-                          <AvatarImage src={venue.avatar} />
+                          <AvatarImage src={getVenueCardImage(venue)} />
                           <AvatarFallback className="text-sm">
                             {(venue.firstName?.[0] || venue.venueName?.[0] || "V").toUpperCase()}
                             {(venue.lastName?.[0] || venue.venueName?.split(" ")[1]?.[0] || "").toUpperCase()}

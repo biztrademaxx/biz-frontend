@@ -2,6 +2,8 @@
 
 import { Event } from "./events-section"
 import { Skeleton } from "@/components/ui/skeleton"
+import Link from "next/link"
+import { eventPublicPath } from "@/lib/event-path"
 
 interface UpcomingEventsProps {
   events: Event[]
@@ -32,7 +34,7 @@ export function UpcomingEvents({ events, userId, loading }: UpcomingEventsProps)
   return (
     <div className="space-y-4">
       {upcoming.map((event) => (
-        <div key={event.id} className="p-4 border rounded-lg shadow-sm bg-green-50">
+        <Link key={event.id} href={eventPublicPath(event)} className="block rounded-lg border bg-green-50 p-4 shadow-sm">
           <h3 className="font-semibold">{event.title}</h3>
           {event.shortDescription && (
             <p className="text-sm text-gray-600">{event.shortDescription}</p>
@@ -41,7 +43,7 @@ export function UpcomingEvents({ events, userId, loading }: UpcomingEventsProps)
             {event.location || "No location"} •{" "}
             {new Date(event.startDate).toLocaleDateString()}
           </p>
-        </div>
+        </Link>
       ))}
     </div>
   )

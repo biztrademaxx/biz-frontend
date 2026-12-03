@@ -6,6 +6,7 @@ import Link from "next/link"
 import { MapPin } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { apiFetch } from "@/lib/api"
+import { eventPublicPath } from "@/lib/event-path"
 
 type RelatedEvent = {
     thumbnail: string | undefined
@@ -284,13 +285,13 @@ export function EventPageRelatedEvents({ currentEventId, categories }: Props) {
             <CardContent className="space-y-3 pt-0">
                 {visibleEvents.map((event) => {
                     const eventId = event.id || event._id
-                    const eventSlug = event.slug || eventId
+                    if (!eventId) return null
                     const city = relatedEventCity(event)
 
                     return (
                         <Link
                             key={eventId}
-                            href={`/event/${eventSlug}`}
+                            href={eventPublicPath({ id: eventId, slug: event.slug })}
                             className="group block"
                         >
                             <div className="flex gap-3 p-2 rounded-lg transition-all duration-200 hover:bg-gray-50 hover:shadow-sm">

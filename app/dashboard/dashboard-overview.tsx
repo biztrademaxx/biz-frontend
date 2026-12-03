@@ -8,10 +8,12 @@ import Link from "next/link"
 import { eventPublicPath } from "@/lib/event-path"
 import { useDashboard } from "@/contexts/dashboard-context"
 import { useState, useEffect } from "react"
+import { useRouter } from "next/navigation"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { AppImage } from "@/components/app-image"
 import { EVENT_CARD_PLACEHOLDER_IMAGE, getEventCardImageUrl } from "@/lib/event-card-meta"
 import { cn } from "@/lib/utils"
+import { isUpcomingEvent } from "@/lib/event-schedule-display"
 import { apiFetch, getCurrentUserId, isAuthenticated } from "@/lib/api"
 import { useToast } from "@/hooks/use-toast"
 
@@ -106,6 +108,7 @@ function formatEventDateRange(start?: string, end?: string): string {
 }
 
 export function DashboardOverview({ userId, events, userName, interests = [] }: DashboardOverviewProps) {
+  const router = useRouter()
   const { setActiveSection } = useDashboard()
   const { toast } = useToast()
   const [suggestedEvents, setSuggestedEvents] = useState<SuggestedEvent[]>([])
@@ -114,9 +117,10 @@ export function DashboardOverview({ userId, events, userName, interests = [] }: 
   const [savedEventIds, setSavedEventIds] = useState<Set<string>>(new Set())
   const [savingInProgress, setSavingInProgress] = useState<Set<string>>(new Set())
 
-  const upcomingEvents = events?.filter((e) => new Date(e.startDate) > new Date()).slice(0, 5) || []
+  const allUpcomingEvents = events?.filter((event) => isUpcomingEvent(event)) || []
+  const upcomingEvents = allUpcomingEvents.slice(0, 5)
   const interestedCount = events?.length || 0
-  const upcomingCount = upcomingEvents.length
+  const upcomingCount = allUpcomingEvents.length
 
   // Load saved events on mount
   useEffect(() => {
@@ -127,9 +131,8 @@ export function DashboardOverview({ userId, events, userName, interests = [] }: 
 
   const fetchSavedEvents = async () => {
     try {
-      // Try the endpoint that matches your backend
-      // Based on your error, it seems you have /api/users/:userId/interested-events
-      const data = await apiFetch<{ events?: any[] }>(`/api/users/${userId}/interested-events`, {
+      // Keep saved IDs in sync with the visitor wishlist.
+      const data = await apiFetch<{ events?: any[] }>(`/api/users/${userId}/saved-events`, {
         auth: true,
       })
       const savedIds = new Set((data?.events || []).map((e) => e.id))
@@ -437,9 +440,10 @@ export function DashboardOverview({ userId, events, userName, interests = [] }: 
                   const location = getUpcomingEventLocation(event)
 
                   return (
-                    <div
+                    <Link
+                      href={eventPublicPath(event)}
                       key={event.id}
-                      className="overflow-hidden rounded-xl border border-slate-200 bg-white transition-shadow hover:shadow-md"
+                      className="block overflow-hidden rounded-xl border border-slate-200 bg-white transition-shadow hover:shadow-md"
                     >
                       <div className="flex flex-col sm:flex-row sm:items-stretch">
                         <div className="shrink-0 pt-3 pr-3 pb-0 pl-2 sm:w-[155px] sm:pb-3 md:w-[165px]">
@@ -485,19 +489,13 @@ export function DashboardOverview({ userId, events, userName, interests = [] }: 
                               <p className="mt-0.5 text-[10px] font-medium text-emerald-600">Days to go</p>
                             </div>
                           ) : null}
-                          <Button
-                            size="sm"
-                            className="h-8 shrink-0 bg-[#004A96] px-3 text-xs hover:bg-[#003d7a] sm:w-full"
-                            asChild
-                          >
-                            <Link href={eventPublicPath(event)} className="inline-flex items-center gap-1">
+                          <span className="inline-flex h-8 shrink-0 items-center justify-center rounded-md bg-[#004A96] px-3 text-xs font-medium text-white hover:bg-[#003d7a] sm:w-full">
                               View Event
                               <ChevronRight className="h-4 w-4" />
-                            </Link>
-                          </Button>
+                          </span>
                         </div>
                       </div>
-                    </div>
+                    </Link>
                   )
                 })}
               </div>
@@ -573,7 +571,17 @@ export function DashboardOverview({ userId, events, userName, interests = [] }: 
               return (
                 <Card
                   key={event.id}
-                  className="overflow-hidden rounded-2xl border border-slate-100 shadow-sm transition hover:shadow-md p-0"
+                  role="link"
+                  tabIndex={0}
+                  onClick={() => router.push(eventPublicPath(event))}
+                  onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault()
+                      router.push(eventPublicPath(event))
+                    }
+                  }}
+                  className="cursor-pointer overflow-hidden rounded-2xl border border-slate-100 p-0 shadow-sm transition hover:shadow-md"
                 >
                   <div className="relative aspect-[4/3] w-full bg-slate-100">
                     <AppImage
@@ -642,7 +650,7 @@ export function DashboardOverview({ userId, events, userName, interests = [] }: 
                         </Button> */}
 
                         <Button size="sm" className="h-8 bg-[#004A96] px-3 text-xs hover:bg-[#003d7a]" asChild>
-                          <Link href={eventPublicPath(event)}>View</Link>
+                          <Link href={eventPublicPath(event)} onClick={(e) => e.stopPropagation()}>View</Link>
                         </Button>
                       </div>
                     </div>

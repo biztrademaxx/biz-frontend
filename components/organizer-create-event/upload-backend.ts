@@ -1,4 +1,4 @@
-import { getAccessToken } from "@/lib/api"
+import { getAccessToken, refreshAccessTokenIfExpiringSoon } from "@/lib/api"
 import {
   IMAGE_UPLOAD_HINT,
   prepareImageFileForUpload,
@@ -50,18 +50,31 @@ export async function uploadEventFileToBackend(file: File, kind: UploadProxyKind
   formData.append("file", uploadFile)
   const path = useImageRoute ? "/api/upload/cloudinary" : "/api/upload/brochure"
 
+  await refreshAccessTokenIfExpiringSoon()
   const token = getAccessToken()
   if (!token) {
     throw new Error("Please log in to upload files")
   }
 
-  const response = await fetch(path, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
-    body: formData,
-  })
+  let response: Response
+  try {
+    response = await fetch(path, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: formData,
+    })
+  } catch (cause) {
+    console.error("[uploadFileViaProxy] Upload request failed", { path, cause })
+    throw new Error(parseUploadErrorMessage(0, cause instanceof Error ? cause.message : "network error"))
+  }
 
-  const raw = await response.text()
+  let raw: string
+  try {
+    raw = await response.text()
+  } catch (cause) {
+    console.error("[uploadFileViaProxy] Failed to read upload response", { path, cause })
+    throw new Error(parseUploadErrorMessage(0, "network error"))
+  }
   let data: { success?: boolean; url?: string; message?: string; error?: string } = {}
   if (raw.trim()) {
     try {
@@ -72,16 +85,12 @@ export async function uploadEventFileToBackend(file: File, kind: UploadProxyKind
   }
 
   if (!response.ok) {
-    throw new Error(
-      data.message ||
-        data.error ||
-        parseUploadErrorMessage(response.status, raw),
-    )
+    throw new Error(parseUploadErrorMessage(response.status, raw || data.message || data.error || ""))
   }
 
   const url = data.url
   if (!url) {
-    throw new Error(data.message || data.error || "Failed to upload file")
+    throw new Error(parseUploadErrorMessage(response.status, data.message || data.error || ""))
   }
   return url
 }

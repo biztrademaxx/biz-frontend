@@ -1,5 +1,6 @@
 "use client"
 
+import { useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { eventPublicPath } from "@/lib/event-path"
 import { useEvents } from "./hooks/useEvents"
@@ -7,6 +8,7 @@ import { EventTable } from "./components/EventTable"
 import { VerifyEventDialog } from "./components/VerifyEventDialog"
 import { EditEventForm } from "./components/EditEventForm"
 import type { Event } from "./types/event.types"
+import { mapPatchedEventToEditRecord } from "./edit-event-form-utils"
 
 interface EventManagementPageProps {
   onPromote?: (event: Event) => void
@@ -58,6 +60,7 @@ export default function EventManagementPage({ onPromote }: EventManagementPagePr
     handleSendListingEmail,
     handleSendListingEmailBulk,
   } = useEvents()
+  const editRecord = useMemo(() => selectedEvent ? mapPatchedEventToEditRecord({ ...selectedEvent }) : null, [selectedEvent])
 
   if (categoriesLoading && events.length === 0 && !loading) {
     return (
@@ -67,11 +70,19 @@ export default function EventManagementPage({ onPromote }: EventManagementPagePr
     )
   }
 
-  if (isEditing && selectedEvent) {
+  if (isEditing && selectedEvent && editRecord) {
     return (
       <EditEventForm
-        event={selectedEvent}
-        onSave={handleSaveEvent}
+        event={editRecord}
+        onSave={(updated) => handleSaveEvent({
+          ...selectedEvent,
+          ...updated,
+          currentAttendees: updated.attendees,
+          maxAttendees: updated.maxCapacity,
+          startDate: updated.date,
+          city: updated.location,
+          isFeatured: updated.featured,
+        })}
         onCancel={handleCancelEdit}
         categories={categories}
       />

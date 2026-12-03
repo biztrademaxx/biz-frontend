@@ -30,7 +30,7 @@ export default function EventPageClient({ params, initialEvent, initialError }: 
   }, [params.id])
 
   useEffect(() => {
-    // Update browser tab title only; keep URL as-is (id or slug) so /event/[id] or /event/[slug] doesn't change
+    // The server page redirects legacy ID URLs to the event slug before rendering.
     if (event?.title) {
       document.title = `${event.title} | BizTradeFairs`
     }

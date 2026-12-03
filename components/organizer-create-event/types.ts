@@ -47,6 +47,7 @@ export interface EventFormData {
   vip: boolean
   spaceCosts: SpaceCost[]
   ticketTypes: TicketType[]
+  bannerImage: string
   images: string[]
   brochure: string
   layoutPlan: string
@@ -87,10 +88,10 @@ export interface EventFormData {
 }
 
 export interface ValidationErrors {
-  currency: any
-  generalPrice: any
-  studentPrice: any
-  vipPrice: any
+  currency?: string
+  generalPrice?: string
+  studentPrice?: string
+  vipPrice?: string
   title?: string
   slug?: string
   description?: string
