@@ -8,8 +8,9 @@ export const SITE_DESCRIPTION =
 
 export function getSiteUrl(): string {
   const raw = process.env.NEXT_PUBLIC_SITE_URL?.trim()
-  if (raw) return raw.replace(/\/$/, "")
-  if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL.replace(/\/$/, "")}`
+  if (raw && raw !== "[SENSITIVE]") return raw.replace(/\/$/, "")
+  const vercelUrl = process.env.VERCEL_URL?.trim()
+  if (vercelUrl && vercelUrl !== "[SENSITIVE]") return "https://" + vercelUrl.replace(/\/$/, "")
   return "http://localhost:3000"
 }
 
