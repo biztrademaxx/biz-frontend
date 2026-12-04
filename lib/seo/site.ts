@@ -1,6 +1,6 @@
 import { getBrandLogoSrc } from "@/lib/brand-logo"
 
-/** Public site origin for canonical URLs, OG tags, and JSON-LD. Set in production, e.g. `NEXT_PUBLIC_SITE_URL=https://www.yoursite.com` */
+/** Public site origin for canonical URLs, OG tags, and JSON-LD. Set in production, e..g. `NEXT_PUBLIC_SITE_URL=https://www.yoursite.com` */
 export const SITE_NAME = "Biz Trade Fairs"
 
 export const SITE_DESCRIPTION =
