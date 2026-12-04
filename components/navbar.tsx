@@ -87,6 +87,7 @@ export default function Navbar() {
   const brandLogo = getNavbarLogoImageProps()
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const abortRef = useRef<AbortController | null>(null)
+  const searchRequestIdRef = useRef(0)
 
   // const profileImage = getCurrentUserRole();
 
@@ -163,6 +164,17 @@ export default function Navbar() {
     [router, closeSearchUi],
   )
 
+  const handleSpeakerClick = useCallback(
+    (speakerId: string) => {
+      router.push("/speaker/" + encodeURIComponent(speakerId))
+      setSearchQuery("")
+      closeSearchUi()
+      setMobileMenuOpen(false)
+      setExploreOpen(false)
+    },
+    [router, closeSearchUi],
+  )
+
   const handleLogout = useCallback(() => {
     markLogoutSuccessBanner()
     clearTokens()
@@ -200,6 +212,7 @@ export default function Navbar() {
   // Debounced search — fires a request ~300ms after the user stops typing,
   // and aborts any in-flight request when the query changes again.
   const handleSearchInput = useCallback((value: string) => {
+    const requestId = ++searchRequestIdRef.current
     setSearchQuery(value)
     const query = value.trim()
 
@@ -220,12 +233,13 @@ export default function Navbar() {
       const controller = new AbortController()
       abortRef.current = controller
 
-      fetch(`/api/search?q=${encodeURIComponent(query)}`, { signal: controller.signal })
+      fetch("/api/search?q=" + encodeURIComponent(query), { signal: controller.signal })
         .then((res) => {
           if (!res.ok) throw new Error("Search request failed")
           return res.json() as Promise<SearchApiResponse>
         })
         .then((data) => {
+          if (requestId !== searchRequestIdRef.current) return
           setSearchResults({
             events: data.events ?? [],
             venues: data.venues ?? [],
@@ -233,12 +247,15 @@ export default function Navbar() {
           })
         })
         .catch((err: unknown) => {
+          if (requestId !== searchRequestIdRef.current) return
           if (err instanceof DOMException && err.name === "AbortError") return
           console.error("Search error:", err)
           setSearchResults({ events: [], venues: [], speakers: [] })
         })
         .finally(() => {
+          if (requestId !== searchRequestIdRef.current) return
           setIsSearching(false)
+          if (abortRef.current === controller) abortRef.current = null
         })
     }, 300)
   }, [])
@@ -246,6 +263,7 @@ export default function Navbar() {
   // Cleanup any pending debounce/in-flight request on unmount
   useEffect(() => {
     return () => {
+      searchRequestIdRef.current += 1
       if (debounceRef.current) clearTimeout(debounceRef.current)
       if (abortRef.current) abortRef.current.abort()
     }
@@ -254,8 +272,9 @@ export default function Navbar() {
   const searchResultItems = useMemo(() => {
     const events = searchResults.events.map((ev) => ({ kind: "event" as const, ev }))
     const venues = searchResults.venues.map((v) => ({ kind: "venue" as const, v }))
-    return [...events.slice(0, 6), ...venues.slice(0, 4)]
-  }, [searchResults.events, searchResults.venues])
+    const speakers = searchResults.speakers.map((speaker) => ({ kind: "speaker" as const, speaker }))
+    return [...events.slice(0, 6), ...venues.slice(0, 4), ...speakers.slice(0, 4)]
+  }, [searchResults.events, searchResults.venues, searchResults.speakers])
 
   // Close menus when clicking outside
   useEffect(() => {
@@ -323,6 +342,19 @@ export default function Navbar() {
                 <p className="truncate font-medium text-gray-900">{item.v.venueName}</p>
                 {item.v.location ? <p className="mt-0.5 text-sm text-gray-600">{item.v.location}</p> : null}
                 <p className="mt-0.5 text-xs font-medium text-green-700">Venue</p>
+              </div>
+            </button>
+          ) : item.kind === "speaker" ? (
+            <button
+              key={"s-" + item.speaker.id}
+              type="button"
+              onClick={() => handleSpeakerClick(item.speaker.id)}
+              className="flex w-full items-start gap-3 border-b border-gray-100 p-3 text-left hover:bg-gray-50"
+            >
+              <User className="mt-0.5 h-4 w-4 shrink-0 text-purple-600" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium text-gray-900">{item.speaker.displayName}</p>
+                <p className="mt-0.5 text-xs font-medium text-purple-700">Speaker</p>
               </div>
             </button>
           ) : (

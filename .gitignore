@@ -10,7 +10,8 @@ build
 
 # Env (keep local only)
 .env
-.env*.local
+.env.*
+!.env.example
 
 # Testing
 coverage

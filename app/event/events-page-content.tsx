@@ -86,7 +86,7 @@ export default function EventsPageContent({
   const [loading, setLoading] = useState(() => initialEventsProp.length === 0)
   const [error, setError] = useState<string | null>(null)
 
-  const [searchQuery, setSearchQuery] = useState("")
+  const [searchQuery, setSearchQuery] = useState(searchQ ?? "")
   const [currentPage, setCurrentPage] = useState(1)
   const [selectedDateRange, setSelectedDateRange] = useState("")
   const [customFromDate, setCustomFromDate] = useState("")

@@ -52,6 +52,7 @@ export async function proxyJson(
       ...(init?.headers ?? {}),
     },
     body: isGetOrHead ? undefined : body,
+    signal: init?.signal ?? undefined,
     ...(revalidate != null
       ? { next: { revalidate } }
       : { cache: "no-store" as RequestInit["cache"] }),
