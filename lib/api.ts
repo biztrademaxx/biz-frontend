@@ -84,6 +84,7 @@ export type ApiRequestOptions = {
   method?: string;
   body?: any;
   headers?: HeadersInit;
+  signal?: AbortSignal;
   /**
    * Whether to attach Authorization header and perform auto-refresh on 401.
    * Defaults to true.
@@ -355,7 +356,7 @@ export async function safeResponseJson<T = unknown>(response: Response): Promise
  */
 export async function apiFetch<T = any>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   const url = `${getBrowserBackendApiOrigin()}${path}`;
-  const { method = "GET", body, headers, auth = true } = options;
+  const { method = "GET", body, headers, auth = true, signal } = options;
 
   if (auth && typeof window !== "undefined") {
     await refreshAccessTokenIfExpiringSoon();
@@ -397,8 +398,10 @@ export async function apiFetch<T = any>(path: string, options: ApiRequestOptions
       method,
       headers: makeHeaders(firstAuth),
       body: buildBody(),
+      signal,
     });
   } catch (cause: unknown) {
+    if (signal?.aborted) throw cause;
     console.error("[apiFetch] API connection failed", { path, cause });
     const error: any = new Error(NETWORK_ERROR_MESSAGE);
     error.kind = "network";
@@ -417,8 +420,10 @@ export async function apiFetch<T = any>(path: string, options: ApiRequestOptions
           method,
           headers: makeHeaders(`Bearer ${newToken}`),
           body: buildBody(),
+          signal,
         });
       } catch (cause: unknown) {
+        if (signal?.aborted) throw cause;
         console.error("[apiFetch] API retry after token refresh failed", { path, cause });
         const error: any = new Error(NETWORK_ERROR_MESSAGE);
         error.kind = "network";

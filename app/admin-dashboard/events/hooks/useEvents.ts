@@ -113,6 +113,7 @@ export function useEvents() {
   const [sendingMail, setSendingMail] = useState(false)
   const [sendingMailFor, setSendingMailFor] = useState<string | null>(null)
   const fetchIdRef = useRef(0)
+  const eventFetchControllerRef = useRef<AbortController | null>(null)
   const editRequestIdRef = useRef(0)
 
   // Restore the explicit URL or saved list before requesting any events.
@@ -182,6 +183,9 @@ export function useEvents() {
 
   const fetchEvents = useCallback(async () => {
     const fetchId = ++fetchIdRef.current
+    eventFetchControllerRef.current?.abort()
+    const controller = new AbortController()
+    eventFetchControllerRef.current = controller
     try {
       setLoading(true)
       const data = await api.getEvents({
@@ -192,6 +196,7 @@ export function useEvents() {
         category: selectedCategory !== "all" ? selectedCategory : undefined,
         country: selectedCountry !== "all" ? selectedCountry : undefined,
         status: selectedStatus !== "all" ? selectedStatus : undefined,
+        signal: controller.signal,
       })
       if (fetchId !== fetchIdRef.current) return
       const list = data.events ?? data.data?.events ?? []
@@ -202,10 +207,14 @@ export function useEvents() {
         setPagination(data.pagination)
       }
     } catch (error) {
+      if (controller.signal.aborted || fetchId !== fetchIdRef.current) return
       console.error("Error fetching events:", error)
       toast({ title: "Error", description: "Failed to load events", variant: "destructive" })
     } finally {
-      if (fetchId === fetchIdRef.current) setLoading(false)
+      if (fetchId === fetchIdRef.current) {
+        setLoading(false)
+        if (eventFetchControllerRef.current === controller) eventFetchControllerRef.current = null
+      }
     }
   }, [page, debouncedSearch, activeTab, selectedCategory, selectedCountry, selectedStatus])
 
@@ -234,7 +243,11 @@ export function useEvents() {
       return
     }
     void fetchEvents()
-    return () => { fetchIdRef.current += 1 }
+    return () => {
+      fetchIdRef.current += 1
+      eventFetchControllerRef.current?.abort()
+      eventFetchControllerRef.current = null
+    }
   }, [fetchEvents, activeTab, listStateRestored])
 
   useEffect(() => {

@@ -8,6 +8,7 @@ export interface GetEventsParams {
   category?: string
   country?: string
   status?: string
+  signal?: AbortSignal
 }
 
 export interface AdminCountry {
@@ -59,7 +60,7 @@ export async function getEvents(params: GetEventsParams = {}): Promise<GetEvents
   if (params.country && params.country !== "all") qs.set("country", params.country)
   if (params.status && params.status !== "all") qs.set("status", params.status)
   const query = qs.toString()
-  return adminApi<GetEventsResponse>(`/events${query ? `?${query}` : ""}`, { auth: true })
+  return adminApi<GetEventsResponse>(`/events${query ? `?${query}` : ""}`, { auth: true, signal: params.signal })
 }
 
 export async function getEventStats(): Promise<{ stats?: EventStats }> {
