@@ -43,8 +43,8 @@ import {
 const PAGE_SIZE = ORGANIZERS_LISTING_PAGE_SIZE
 const SEARCH_DEBOUNCE_MS = 400
 
-async function fetchPublicJson<T>(path: string): Promise<T> {
-  const res = await fetch(path)
+async function fetchPublicJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, init)
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
     const message =
@@ -106,7 +106,10 @@ export default function OrganizersPageContent({
   const listingFetchReadyRef = useRef(false)
 
   useEffect(() => {
-    const id = window.setTimeout(() => setDebouncedSearch(searchTerm), SEARCH_DEBOUNCE_MS)
+    const id = window.setTimeout(() => {
+      const normalizedSearch = searchTerm.trim()
+      setDebouncedSearch(normalizedSearch.length >= 2 ? normalizedSearch : "")
+    }, SEARCH_DEBOUNCE_MS)
     return () => window.clearTimeout(id)
   }, [searchTerm])
 
@@ -141,6 +144,8 @@ export default function OrganizersPageContent({
       return
     }
 
+    const controller = new AbortController()
+
     const fetchOrganizers = async () => {
       setLoading(true)
       setFetchError(null)
@@ -158,11 +163,12 @@ export default function OrganizersPageContent({
           organizers: Organizer[]
           total: number
           totalPages: number
-        }>(`/api/organizers?${query}`)
+        }>(`/api/organizers?${query}`, { signal: controller.signal })
         setOrganizers(data.organizers || [])
         setTotal(data.total ?? 0)
         setTotalPages(data.totalPages ?? 1)
       } catch (error) {
+        if (controller.signal.aborted) return
         const message = error instanceof Error ? error.message : "Failed to load organizers"
         console.error("Error fetching organizers:", error)
         setFetchError(message)
@@ -170,12 +176,15 @@ export default function OrganizersPageContent({
         setTotal(0)
         setTotalPages(1)
       } finally {
-        setLoading(false)
-        setInitialLoad(false)
+        if (!controller.signal.aborted) {
+          setLoading(false)
+          setInitialLoad(false)
+        }
       }
     }
 
     void fetchOrganizers()
+    return () => controller.abort()
   }, [
     page,
     debouncedSearch,
@@ -310,6 +319,11 @@ export default function OrganizersPageContent({
             }}
             className="h-9 pl-9 text-sm"
           />
+          {searchTerm.trim().length === 1 ? (
+            <p className="mt-1 pl-1 text-[11px] leading-tight text-muted-foreground" role="status">
+              Type 2 or more characters to search.
+            </p>
+          ) : null}
         </div>
       </div>
 
@@ -357,6 +371,11 @@ export default function OrganizersPageContent({
                   className="h-10 pl-10"
                 />
               </div>
+              {searchTerm.trim().length === 1 ? (
+                <p className="mt-1.5 text-xs text-muted-foreground" role="status">
+                  Type 2 or more characters to search.
+                </p>
+              ) : null}
             </div>
 
             {activeFilterCount > 0 && (
